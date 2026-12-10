@@ -171,3 +171,55 @@ def test_build_parser_requires_a_command():
     parser = cli.build_parser()
     with pytest.raises(SystemExit):
         parser.parse_args([])
+
+
+# --- cmd_eval ---------------------------------------------------------
+
+
+def test_cmd_eval_writes_results_and_respects_cwd_relative_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    (tmp_path / "a.md").write_text("# A tutorial\n\n1. Do it.\n")
+    (tmp_path / "labels.csv").write_text("path,human_type,human_mixed\na.md,tutorial,false\n")
+    monkeypatch.chdir(tmp_path)
+
+    monkeypatch.setattr(cli, "build_client", lambda: FakeAnthropicClient([FakeMessage(content=[_classify_block("tutorial")], usage=FakeUsage())]))
+
+    exit_code = cli.main(["eval", "--labels", "labels.csv", "--out", "RESULTS.md"])
+
+    assert exit_code == 0
+    results_text = (tmp_path / "RESULTS.md").read_text()
+    assert "100.0%" in results_text  # one page, correctly classified
+
+
+def test_cmd_eval_over_threshold_without_yes_aborts_before_any_api_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    rows = ["path,human_type,human_mixed"]
+    for i in range(6):
+        (tmp_path / f"p{i}.md").write_text(f"# Page {i}\n\nBody.\n")
+        rows.append(f"p{i}.md,tutorial,false")
+    (tmp_path / "labels.csv").write_text("\n".join(rows) + "\n")
+    monkeypatch.chdir(tmp_path)
+
+    def fail_if_called():
+        raise AssertionError("build_client should not be called when the user declines")
+
+    monkeypatch.setattr(cli, "build_client", fail_if_called)
+    monkeypatch.setattr(cli, "confirm_batch_run", lambda *a, **k: False)
+
+    exit_code = cli.main(["eval", "--labels", "labels.csv"])
+
+    assert exit_code == 1
+    assert not (tmp_path / "eval" / "RESULTS.md").exists()
+
+
+def test_eval_labels_csv_paths_all_exist():
+    """Sanity check on the real eval/labels.csv shipped with the project."""
+    from docs_quality_analyzer.config import PROJECT_ROOT
+    from docs_quality_analyzer.evaluation import load_labels
+
+    labels = load_labels(PROJECT_ROOT / "eval" / "labels.csv")
+    assert len(labels) == 16
+    for label in labels:
+        assert (PROJECT_ROOT / label.path).is_file(), f"missing sample: {label.path}"

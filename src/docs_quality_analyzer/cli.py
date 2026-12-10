@@ -1,9 +1,10 @@
 """Command-line entry point for Docs Quality Analyzer.
 
-Three commands share the pipeline in pipeline.py: `check` (one page),
-`batch` (a directory, with a cost-confirmation gate), and `estimate` (a
-directory, no API calls at all). `eval` is added once the evaluation
-harness exists.
+Four commands share the pipeline in pipeline.py and evaluation.py:
+`check` (one page), `batch` (a directory, with a cost-confirmation
+gate), `estimate` (a directory, no API calls at all), and `eval`
+(classify-step accuracy against hand labels, also behind the
+confirmation gate).
 
 Error handling: anthropic's typed exceptions are caught here, at the
 boundary with the user, and turned into a one-line message -- nowhere
@@ -14,39 +15,25 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
-from typing import Any
 
 import anthropic
 
 from docs_quality_analyzer.client_factory import build_client
 from docs_quality_analyzer.config import get_model_pricing, resolve_model
+from docs_quality_analyzer.confirmation import confirm_batch_run
 from docs_quality_analyzer.estimate import estimate_batch_cost
+from docs_quality_analyzer.evaluation import (
+    compute_metrics,
+    estimate_eval_cost,
+    evaluate_model,
+    load_labels,
+    render_results_markdown,
+)
 from docs_quality_analyzer.pipeline import discover_markdown_files, process_page
 from docs_quality_analyzer.report import PageReport, render_markdown, to_json_dict
 
-CONFIRMATION_THRESHOLD_PAGES = 5
-
-
-def confirm_batch_run(
-    page_count: int,
-    estimated_cost_usd: float,
-    auto_yes: bool,
-    input_func: Any = input,
-) -> bool:
-    """True if a batch run should proceed.
-
-    Project policy: a run that would call the API on more than 5 pages
-    must show the estimated cost and ask for confirmation, unless --yes
-    was passed. Runs of 5 pages or fewer proceed without asking --
-    the spend is small enough that a prompt would just be friction.
-    """
-    if auto_yes or page_count <= CONFIRMATION_THRESHOLD_PAGES:
-        return True
-    print(f"This will call the API for {page_count} pages. Estimated cost: ${estimated_cost_usd:.4f}")
-    answer = input_func("Proceed? [y/N] ")
-    return answer.strip().lower() in ("y", "yes")
+__all__ = ["main", "build_parser", "confirm_batch_run"]
 
 
 def _format_api_error(exc: Exception) -> str:
@@ -147,6 +134,44 @@ def cmd_estimate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval(args: argparse.Namespace) -> int:
+    models = [resolve_model(m.strip()) for m in args.models.split(",")]
+    pricing_by_model = {m: get_model_pricing(m) for m in models}
+    labels = load_labels(Path(args.labels))
+    if not labels:
+        print(f"No labels found in {args.labels}.")
+        return 0
+
+    estimated_cost = estimate_eval_cost(labels, models, pricing_by_model)
+    total_calls = len(labels) * len(models)
+    if not confirm_batch_run(total_calls, estimated_cost, args.yes):
+        print("Aborted.")
+        return 1
+
+    client = build_client()
+    all_results = {}
+    metrics_by_model = {}
+    for model in models:
+        try:
+            results = evaluate_model(client, labels, model, pricing_by_model[model])
+        except Exception as exc:  # noqa: BLE001 -- surfaced per model, other models still run
+            print(f"{model}: {_format_api_error(exc)}")
+            continue
+        all_results[model] = results
+        metrics = compute_metrics(model, results)
+        metrics_by_model[model] = metrics
+        print(f"{model}: accuracy={metrics.accuracy:.1%} cost=${metrics.total_cost_usd:.4f}")
+
+    if not metrics_by_model:
+        return 1
+
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(render_results_markdown(all_results, metrics_by_model), encoding="utf-8")
+    print(f"Wrote {out_path}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="docs-quality-analyzer")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -171,6 +196,15 @@ def build_parser() -> argparse.ArgumentParser:
     estimate_parser.add_argument("directory")
     estimate_parser.add_argument("--model", default="haiku")
     estimate_parser.set_defaults(func=cmd_estimate)
+
+    eval_parser = subparsers.add_parser(
+        "eval", help="Score classify-step accuracy against hand labels in a CSV."
+    )
+    eval_parser.add_argument("--labels", default="eval/labels.csv")
+    eval_parser.add_argument("--models", default="haiku", help="Comma-separated short names or full model IDs.")
+    eval_parser.add_argument("--out", default="eval/RESULTS.md")
+    eval_parser.add_argument("--yes", action="store_true", help="Skip the cost confirmation prompt.")
+    eval_parser.set_defaults(func=cmd_eval)
 
     return parser
 

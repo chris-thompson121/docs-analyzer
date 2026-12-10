@@ -1,0 +1,17 @@
+path,human_type,human_mixed
+samples/synthetic/tutorial-first-widget.md,tutorial,false
+samples/synthetic/tutorial-webhook-walkthrough.md,tutorial,false
+samples/synthetic/tutorial-authentication-setup.md,tutorial,false
+samples/synthetic/howto-rotate-api-keys.md,how-to,false
+samples/synthetic/howto-filter-widget-list.md,how-to,false
+samples/synthetic/howto-handle-rate-limits.md,how-to,false
+samples/synthetic/reference-widgets-endpoint.md,reference,false
+samples/synthetic/reference-error-codes.md,reference,false
+samples/synthetic/reference-webhook-events.md,reference,false
+samples/synthetic/explanation-widget-lifecycle.md,explanation,false
+samples/synthetic/explanation-rate-limiting-design.md,explanation,false
+samples/synthetic/explanation-idempotency.md,explanation,false
+samples/synthetic/mixed-tutorial-with-reference-table.md,tutorial,true
+samples/synthetic/mixed-howto-with-explanation.md,how-to,true
+samples/synthetic/mixed-reference-with-tutorial-steps.md,reference,true
+samples/synthetic/mixed-explanation-with-howto-steps.md,explanation,true
