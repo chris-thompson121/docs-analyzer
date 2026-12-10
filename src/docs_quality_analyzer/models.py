@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 MAX_EXCERPT_WORDS = 20
 
@@ -47,3 +47,25 @@ class Finding(BaseModel):
         if len(words) <= MAX_EXCERPT_WORDS:
             return value
         return " ".join(words[:MAX_EXCERPT_WORDS]) + "…"
+
+
+class MixedTypeSection(BaseModel):
+    """A section of a page that reads as a different Diataxis type than the page overall."""
+
+    heading: str
+    belongs_to_type: PageType
+
+
+class ClassifyResult(BaseModel):
+    """Output of the classify step (Step 1)."""
+
+    page_type: PageType
+    confidence: float = Field(ge=0.0, le=1.0)
+    is_mixed_type: bool
+    mixed_type_sections: list[MixedTypeSection] = Field(default_factory=list)
+
+
+class CheckResult(BaseModel):
+    """Output of the check step (Step 2): everything the model found wrong."""
+
+    findings: list[Finding] = Field(default_factory=list)

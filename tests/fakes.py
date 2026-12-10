@@ -1,0 +1,51 @@
+"""A minimal fake Anthropic client for tests that never touch the network.
+
+Implements only the surface llm_client.py actually calls:
+client.messages.create(...) returning an object with .content and
+.usage. Canned responses are handed out once each, in order, so a test
+can script "first call returns bad input, second returns good input" to
+exercise the validation-retry path deterministically.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class FakeToolUseBlock:
+    name: str
+    input: dict
+    id: str = "toolu_fake"
+    type: str = "tool_use"
+
+
+@dataclass
+class FakeUsage:
+    input_tokens: int = 10
+    output_tokens: int = 10
+    cache_creation_input_tokens: int = 0
+    cache_read_input_tokens: int = 0
+
+
+@dataclass
+class FakeMessage:
+    content: list
+    usage: FakeUsage = field(default_factory=FakeUsage)
+
+
+class _FakeMessages:
+    def __init__(self, responses: list[FakeMessage]):
+        self._responses = list(responses)
+        self.calls: list[dict] = []
+
+    def create(self, **kwargs) -> FakeMessage:
+        self.calls.append(kwargs)
+        if not self._responses:
+            raise AssertionError("FakeAnthropicClient: ran out of canned responses")
+        return self._responses.pop(0)
+
+
+class FakeAnthropicClient:
+    def __init__(self, responses: list[FakeMessage]):
+        self.messages = _FakeMessages(responses)
