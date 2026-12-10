@@ -66,6 +66,16 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for every module's role and the
 
 Requires Python 3.11+.
 
+### Get an API key
+
+1. Go to the [Claude Console](https://platform.claude.com) and sign up or log in.
+2. Open **API Keys** and generate one. It starts with `sk-ant-`.
+3. The Claude API has no free tier -- new accounts need credits before any key will work. On the [Billing page](https://platform.claude.com/spending/billing), buy credits (minimum purchase is $5). If you have a Claude Max, Ultra, or Team subscription, you can claim its monthly API credits instead -- see [API credits for subscribers](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers).
+
+This tool is cheap to run against: `estimate` makes no API calls at all, and `check`/`batch`/`eval` default to Claude Haiku 5.5, the cheapest current model. Checking all 16 synthetic sample pages costs well under a cent (see [Cost](#cost)).
+
+### Set up the project
+
 ```bash
 git clone <your-repo-url>
 cd docscheck
@@ -73,7 +83,7 @@ python -m venv .venv
 .venv\Scripts\activate        # Windows; use `source .venv/bin/activate` on macOS/Linux
 pip install -e ".[dev]"
 copy .env.example .env         # Windows; `cp .env.example .env` on macOS/Linux
-# then edit .env and set ANTHROPIC_API_KEY
+# then edit .env and set ANTHROPIC_API_KEY=sk-ant-...
 ```
 
 ## Usage
