@@ -1,0 +1,133 @@
+# Docs Quality Analyzer
+
+A command-line tool that checks Markdown documentation pages against the [Diátaxis](https://diataxis.fr) framework and a style guide, using the Claude API.
+
+## The problem
+
+Doc teams get told to "run it through an LLM" for review, but that usually means an opaque chat conversation: no visibility into what it cost, no structured output you can diff or track over time, and no way to see which rules it was actually checking against. This project is the opposite of that on purpose. Every rule lives in a plain YAML file you can read and edit. Every API call's token usage, cache behavior, and cost is reported, never estimated after the fact. Every finding is a structured record (`rule_id`, `severity`, `location`, `excerpt`, `explanation`, `suggested_fix`), not a paragraph of prose.
+
+## Approach
+
+Each page goes through three steps:
+
+- **Step 0 -- deterministic checks.** Word count, heading structure, code blocks missing a language tag, empty headings, long sentences, vague link text, and a heuristic for multi-action numbered steps. No API call. See [Why deterministic checks don't need a model](#why-deterministic-checks-dont-need-a-model) below.
+- **Step 1 -- classify.** Claude classifies the page as one of the four Diátaxis types (tutorial, how-to, reference, explanation), with a confidence score, and flags sections that read as a different type than the page overall.
+- **Step 2 -- check.** Claude evaluates the page against the detected type's rules and a style guide, scoped to just that type (a tutorial is never checked against reference rules).
+
+Both LLM steps force a specific tool call via `tool_choice` rather than parsing free-form text, validate the result with Pydantic, and retry exactly once if validation fails -- feeding the validation error back to Claude as the retry prompt. A second failure is recorded, not raised; one bad page shouldn't stop a batch run.
+
+## Architecture
+
+```
+                              ┌────────────────────────┐
+                              │   cli.py                │
+                              │   check / batch /       │
+                              │   estimate / eval       │
+                              └────────────┬─────────────┘
+                                           │
+                  ┌─────────────────────────┼──────────────────────────┐
+                  ▼                         ▼                          ▼
+        ┌──────────────────┐      ┌──────────────────┐      ┌──────────────────────┐
+        │  estimate.py       │      │  pipeline.py       │      │  evaluation.py          │
+        │  word-count cost   │      │  process_page():   │      │  classify-only scoring  │
+        │  estimate, no       │      │  one page, Steps   │      │  against eval/labels.csv│
+        │  network call       │      │  0 -> 1 -> 2        │      │                          │
+        └──────────────────┘      └─────────┬─────────┘      └────────────┬─────────────┘
+                                             │                              │
+                 ┌────────────────────────────┼──────────────────────────────┘
+                 ▼                            ▼
+     ┌────────────────────────┐   ┌─────────────────────────────┐
+     │ checks_deterministic.py │   │ llm_client.py                 │
+     │ Step 0: regex/heading    │   │ classify_page() / check_page() │
+     │ rules. No API call.      │   │ forced tool_choice + pydantic  │
+     └────────────────────────┘   │ validation + one retry          │
+                                    └───────────────┬─────────────────┘
+                                                     │
+                               ┌──────────────────────┼─────────────────────┐
+                               ▼                        ▼                     ▼
+                     rules/diataxis.yaml      rules/style.yaml       tools.py (JSON schemas)
+                     rules/style.yaml    -->   prompts.py (cached      matching models.py's
+                     via rules_loader.py       system block)           pydantic models
+                                                     │
+                                                     ▼
+                                    report.build_page_report()
+                                    cost.compute_actual_cost()
+                                                     │
+                                                     ▼
+                                report.to_json_dict() / render_markdown()
+                                                     │
+                                                     ▼
+                                     out/<page>.json, out/<page>.md
+```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for every module's role and the reasoning behind each design decision.
+
+## Install
+
+Requires Python 3.11+.
+
+```bash
+git clone <your-repo-url>
+cd docscheck
+python -m venv .venv
+.venv\Scripts\activate        # Windows; use `source .venv/bin/activate` on macOS/Linux
+pip install -e ".[dev]"
+copy .env.example .env         # Windows; `cp .env.example .env` on macOS/Linux
+# then edit .env and set ANTHROPIC_API_KEY
+```
+
+## Usage
+
+```bash
+# Check one page, print a Markdown report to stdout
+docs-quality-analyzer check samples/synthetic/tutorial-first-widget.md
+
+# Check one page, write both the JSON and Markdown reports to a directory
+docs-quality-analyzer check samples/synthetic/tutorial-first-widget.md --out out/
+
+# Estimate cost for a whole directory -- no API calls at all
+docs-quality-analyzer estimate samples/synthetic
+
+# Check every page in a directory. Prompts for confirmation above 5 pages
+# unless --yes is passed, after printing the estimated cost.
+docs-quality-analyzer batch samples/synthetic --out out/
+
+# Score classify-step accuracy against hand labels for one or more models
+docs-quality-analyzer eval --labels eval/labels.csv --models haiku,sonnet
+```
+
+`--model` accepts a short name (`haiku`, `sonnet`, `opus`) or a full model ID; see `config/models.yaml`. The default is `haiku` -- the cheapest current model -- on purpose; see [Cost](#cost).
+
+### Why deterministic checks don't need a model
+
+Whether a heading is empty, whether a code block has a language tag, whether a sentence is over 35 words: these are all questions a regex answers exactly, every time, for free. Spending an API call on them would be slower, cost real money, and -- because LLMs aren't perfectly reliable counters -- would occasionally be *less* accurate than the regex. Step 0 exists so the model is only ever asked to make judgments that genuinely require judgment: what Diátaxis type a page reads as, or whether a paragraph's tone fits a style rule. See `src/docs_quality_analyzer/checks_deterministic.py`.
+
+### Cost
+
+Nothing in this tool pads a prompt or guesses at cost after the fact. `estimate` and the `batch`/`eval` confirmation gate approximate cost from word counts before any API call; actual cost, reported per page, comes only from the API's real `usage` data (`cache_creation_input_tokens`, `cache_read_input_tokens`, `input_tokens`, `output_tokens`), run through `config/pricing.yaml` -- which records its source URL and retrieval date, since Claude pricing changes over time. See `src/docs_quality_analyzer/cost.py` and `src/docs_quality_analyzer/estimate.py`.
+
+## Results
+
+TODO -- not yet run. The numbers in this section must come from a real `eval/run_eval.py` run over hand-labeled pages (see `eval/labels.csv`), per this project's own rule against reporting invented results. Once `samples/public/` has real, hand-labeled pages and an eval run has been made, this section will report: classification accuracy, confusion matrix, mixed-type precision/recall, average latency, total and per-page cost, and cache hit rate, for each model tested.
+
+## Where Claude helps and where human judgment is still needed
+
+TODO -- to be filled in from the actual disagreements an eval run surfaces (see the "Disagreements" section `eval/run_eval.py` writes to `eval/RESULTS.md`), not from a guess about what those disagreements will look like.
+
+## Limitations
+
+- The multi-action-step heuristic in Step 0 (`_check_multi_action_steps`) is intentionally simple -- it counts sentence breaks and "and"/"and then" joins -- and will both over- and under-flag steps a human reading them wouldn't. It's a cheap signal for a human to review, not a verdict.
+- `estimate` and the batch/eval confirmation gate approximate token counts from word counts (`estimate_tokens_from_text`), not Claude's actual tokenizer. The real cost, reported after a run, can differ.
+- `batch`'s output directory is flat: two pages with the same filename in different subdirectories will overwrite each other's report.
+- The evaluation harness currently scores only the classify step (page type, confidence, mixed-type flag) against hand labels. It does not yet score the check step's findings against any ground truth, because no labeled "these are the correct findings for this page" dataset exists.
+- `config/pricing.yaml` and `config/models.yaml` are a point-in-time snapshot (dated inside each file) of Anthropic's published pricing and model lineup. They will go stale; nothing in this project fetches pricing live.
+
+## Next steps
+
+- Add real, hand-labeled pages to `samples/public/`, extend `eval/labels.csv`, and run `eval/run_eval.py` for the first real numbers.
+- Consider scoring Step 2 finding quality (precision/recall against a hand-marked set of expected findings), not just the classify step.
+- Consider a confidence threshold below which `is_mixed_type` or a low-confidence `page_type` triggers a required human review, rather than just reporting the number.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,33 @@
+# Interview notes
+
+Ten questions an interviewer might reasonably ask about this code, and where the answer lives. Locations only -- read the code itself for the answer; don't trust a paraphrase of it written in advance.
+
+1. **How do you force structured output from Claude, and why validate with Pydantic if the tool call is already forced?**
+   `src/docs_quality_analyzer/tools.py` (schemas), `src/docs_quality_analyzer/llm_client.py` (`_call_with_forced_tool`, `_validate`).
+
+2. **What happens when the model's tool call doesn't match the schema?**
+   `src/docs_quality_analyzer/llm_client.py` (`_call_with_forced_tool`'s retry branch, `_validate`), `tests/test_llm_client.py` (the retry and double-failure tests).
+
+3. **How is prompt caching wired in, and how do you know whether it actually applied?**
+   `src/docs_quality_analyzer/llm_client.py` (the `system` block's `cache_control`), `src/docs_quality_analyzer/usage.py` (`TokenUsage.cache_applied`), `src/docs_quality_analyzer/report.py` (`render_markdown`'s "Cache applied" line).
+
+4. **Why is `PageReport` a plain dataclass while `Finding`/`ClassifyResult`/`CheckResult` are Pydantic models?**
+   `src/docs_quality_analyzer/report.py` (module docstring), `src/docs_quality_analyzer/models.py`.
+
+5. **How does the tool decide a run is "big enough" to ask for confirmation, and how is that tested without a real terminal prompt?**
+   `src/docs_quality_analyzer/confirmation.py`, `tests/test_cli.py` (`confirm_batch_run` tests, which inject a fake `input_func`).
+
+6. **How is cost computed, and how is Claude Haiku 5.5's long-context pricing tier handled?**
+   `src/docs_quality_analyzer/cost.py` (`compute_actual_cost`, `_is_long_context`), `config/pricing.yaml`, `tests/test_cost.py` (the threshold tests on both sides of 100,000 tokens).
+
+7. **What does the evaluation harness actually measure, and what does it deliberately not measure?**
+   `src/docs_quality_analyzer/evaluation.py` (module docstring, `compute_metrics`), `eval/labels.csv`, `eval/run_eval.py`.
+
+8. **How do the tests run with no network access and no API key?**
+   `tests/fakes.py` (`FakeAnthropicClient`), `src/docs_quality_analyzer/client_factory.py` (the one function that constructs a real client, which tests monkeypatch instead of calling).
+
+9. **Why are classification and checking two separate forced tool calls instead of one combined call?**
+   `src/docs_quality_analyzer/tools.py` (two distinct schemas), `src/docs_quality_analyzer/llm_client.py` (`classify_page`, `check_page`), `src/docs_quality_analyzer/prompts.py` (the check step's system prompt depends on the classify step's output).
+
+10. **What's the known weak point in the deterministic checks, and what would you change?**
+    `src/docs_quality_analyzer/checks_deterministic.py` (`_check_multi_action_steps` docstring), `README.md` (Limitations section).
