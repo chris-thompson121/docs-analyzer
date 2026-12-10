@@ -41,7 +41,7 @@ def get_api_key() -> str:
     key = os.environ.get("ANTHROPIC_API_KEY")
     if not key:
         sys.exit(
-            "docscheck needs an Anthropic API key.\n"
+            "Docs Quality Analyzer needs an Anthropic API key.\n"
             "Set the ANTHROPIC_API_KEY environment variable, or copy "
             ".env.example to .env and fill it in:\n"
             "  ANTHROPIC_API_KEY=sk-ant-...\n"

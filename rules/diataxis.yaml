@@ -1,0 +1,59 @@
+# Diataxis rules, paraphrased in our own words from https://diataxis.fr
+# (not copied from the source).
+#
+# These describe what a reader needs from each of the four documentation
+# types, and what belongs or doesn't belong on a page of that type. The
+# classify step sees all four entries; the check step sees only the one
+# matching the page's detected type. See docs_quality_analyzer.rules_loader.
+
+tutorial:
+  reader_need: >
+    A newcomer who wants to build something working for the first time,
+    learning by doing rather than by being told.
+  should_contain:
+    - A single, concrete path from start to a working result, with no decisions left to the reader.
+    - Every step the reader needs to perform, in order, with the exact commands or code.
+    - Enough narration to keep the reader oriented, without explaining the why in depth.
+  should_not_contain:
+    - Alternative approaches, options, or "you could also..." branches.
+    - Deep explanations of underlying concepts or design rationale.
+    - Troubleshooting for every possible failure; the happy path should stay uncluttered.
+
+how_to:
+  reader_need: >
+    Someone who already has basic competence and a specific real-world
+    goal, looking for the steps to achieve it.
+  should_contain:
+    - Steps addressed to a goal stated up front.
+    - Enough flexibility for the reader's specific situation (brief options or prerequisites).
+    - Only the context needed to complete the task.
+  should_not_contain:
+    - Step-by-step hand-holding aimed at a total beginner.
+    - Conceptual background that belongs on an explanation page.
+    - A fixed, narrow scenario when the task actually generalizes.
+
+reference:
+  reader_need: >
+    Someone who already knows roughly what they want and needs accurate,
+    structured facts to look up while working, not to be taught.
+  should_contain:
+    - Consistent, predictable structure (e.g. one entry per function, endpoint, or option).
+    - Complete, accurate technical detail: types, parameters, defaults, return values.
+    - Neutral, factual description.
+  should_not_contain:
+    - Instructions for completing a task end to end.
+    - Opinions, persuasion, or narrative explanation of why something is designed that way.
+    - Omissions for the sake of simplicity -- reference should be complete.
+
+explanation:
+  reader_need: >
+    Someone who wants to understand a topic more deeply -- the
+    background, the reasoning, the trade-offs -- with no task in hand.
+  should_contain:
+    - Context: why something works the way it does, alternatives considered, history.
+    - Connections between concepts the reader may already know.
+    - Discussion that reads fine away from the keyboard.
+  should_not_contain:
+    - Step-by-step instructions.
+    - An exhaustive parameter listing (that belongs in reference).
+    - Writing that assumes the reader is mid-task and needs an immediate answer.

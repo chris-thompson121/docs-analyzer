@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from docscheck.models import Finding, Severity
+from docs_quality_analyzer.models import Finding, Severity
 
 MAX_SENTENCE_WORDS = 35
 

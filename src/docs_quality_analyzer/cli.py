@@ -1,4 +1,4 @@
-"""Command-line entry point for docscheck.
+"""Command-line entry point for Docs Quality Analyzer.
 
 Stub for now -- subcommands (check/batch/estimate/eval) are added in a
 later milestone once the Claude API client and report renderer exist.
@@ -11,7 +11,7 @@ import sys
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="docscheck")
+    parser = argparse.ArgumentParser(prog="docs-quality-analyzer")
     parser.add_subparsers(dest="command", required=True)
     return parser
 
@@ -19,7 +19,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     parser.parse_args(argv)
-    print("docscheck: subcommands are not implemented yet.", file=sys.stderr)
+    print("docs-quality-analyzer: subcommands are not implemented yet.", file=sys.stderr)
     return 1
 
 

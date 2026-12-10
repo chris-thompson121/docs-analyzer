@@ -1,4 +1,4 @@
-"""Shared data shapes for docscheck's pipeline.
+"""Shared data shapes for Docs Quality Analyzer's pipeline.
 
 Finding is the one schema every stage produces -- deterministic checks,
 the LLM classify step, and the LLM check step. Defining it once here,

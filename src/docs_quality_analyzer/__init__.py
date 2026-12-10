@@ -1,4 +1,4 @@
-"""docscheck: checks Markdown documentation against Diataxis and a style guide.
+"""Docs Quality Analyzer: checks Markdown documentation against Diataxis and a style guide.
 
 Package layout mirrors the pipeline: deterministic checks run first (no
 API calls), then the Claude API classifies and evaluates each page. See

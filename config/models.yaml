@@ -5,7 +5,7 @@
 #
 # Anything passed to --model that isn't a key below is assumed to already
 # be a full model ID and is sent to the API unchanged -- see
-# docscheck.config.resolve_model.
+# docs_quality_analyzer.config.resolve_model.
 
 default: haiku
 

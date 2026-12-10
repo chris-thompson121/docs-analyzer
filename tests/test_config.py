@@ -2,7 +2,7 @@
 
 import pytest
 
-from docscheck.config import (
+from docs_quality_analyzer.config import (
     default_model,
     get_model_pricing,
     load_models_config,

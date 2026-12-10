@@ -1,6 +1,6 @@
 """Tests for the Step 0 deterministic checks. No network access."""
 
-from docscheck.checks_deterministic import run_deterministic_checks
+from docs_quality_analyzer.checks_deterministic import run_deterministic_checks
 
 
 def _rule_ids(text: str) -> set[str]:

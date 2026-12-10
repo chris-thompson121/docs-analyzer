@@ -1,0 +1,43 @@
+# Generic style rules checked by the "check" step, in addition to each
+# page's Diataxis-type rules from diataxis.yaml.
+#
+# Format: a flat list under `rules`. Each entry has:
+#   id           short, stable identifier -- used directly as Finding.rule_id
+#   description  what the rule asks for, written for a technical writer
+#
+# This file is meant to be replaced: swap these ~15 generic rules for a
+# team's own published style guide and the check step picks them up
+# automatically. Nothing in code references a specific rule id, so adding,
+# removing, or editing rules here never requires a code change.
+
+rules:
+  - id: active-voice
+    description: Prefer active voice ("Claude returns a response") over passive ("a response is returned by Claude").
+  - id: present-tense
+    description: Describe current behavior in present tense ("the function returns"), not future or past tense.
+  - id: second-person-reader
+    description: Address the reader as "you", not "the user" or "one".
+  - id: descriptive-headings
+    description: Headings should describe their content specifically (e.g. "Configure authentication"), not vaguely (e.g. "Overview", "Details").
+  - id: one-action-per-step
+    description: Each numbered step should ask the reader to do exactly one thing.
+  - id: defined-acronyms
+    description: Define an acronym or abbreviation at its first use on the page, or link to where it's defined.
+  - id: consistent-terminology
+    description: Use one term per concept throughout the page; don't alternate between synonyms (e.g. "API key" and "access token") for the same thing.
+  - id: no-vague-link-text
+    description: Link text should describe the destination, not say "click here" or "this link".
+  - id: no-unexplained-jargon
+    description: Introduce or link any term the target reader may not already know.
+  - id: short-paragraphs
+    description: Keep paragraphs focused on one idea; break up paragraphs longer than about five sentences.
+  - id: concrete-examples
+    description: Prefer a concrete example (real values, real commands) over an abstract description.
+  - id: no-redundant-preamble
+    description: Avoid filler before the content, such as restating the heading in the first sentence.
+  - id: imperative-for-instructions
+    description: Phrase instructions as direct commands ("Run the script"), not suggestions ("You could run the script").
+  - id: consistent-code-formatting
+    description: Format inline code, file names, and commands consistently with backticks or fenced code blocks, not quotes or italics.
+  - id: no-unsupported-claims
+    description: Avoid absolute claims ("always", "never", "the best way") unless they are actually always true.

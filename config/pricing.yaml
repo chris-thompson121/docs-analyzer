@@ -11,7 +11,7 @@
 # Claude Haiku 5.5 is priced by prompt length: a request whose total
 # input (cache reads + cache writes + uncached input) exceeds
 # long_context_threshold_tokens is billed entirely at the "_long" rates,
-# not just the tokens over the threshold. See docscheck.cost.
+# not just the tokens over the threshold. See docs_quality_analyzer.cost.
 
 models:
   claude-haiku-5-5:
