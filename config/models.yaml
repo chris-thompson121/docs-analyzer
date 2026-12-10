@@ -1,0 +1,15 @@
+# Maps short, memorable model names to real Claude API model IDs.
+#
+# Source: https://platform.claude.com/docs/en/models/overview
+# Retrieved: 2026-12-09
+#
+# Anything passed to --model that isn't a key below is assumed to already
+# be a full model ID and is sent to the API unchanged -- see
+# docscheck.config.resolve_model.
+
+default: haiku
+
+models:
+  haiku: claude-haiku-5-5
+  sonnet: claude-sonnet-5-5
+  opus: claude-opus-5-5

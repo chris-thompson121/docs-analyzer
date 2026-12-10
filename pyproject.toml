@@ -1,0 +1,29 @@
+[project]
+name = "docscheck"
+version = "0.1.0"
+description = "Checks Markdown documentation against the Diataxis framework and a style guide, using the Claude API."
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic==2.19.0",
+    "pydantic==2.14.4",
+    "pyyaml==6.0.4",
+    "python-dotenv==1.2.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+]
+
+[project.scripts]
+docscheck = "docscheck.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
