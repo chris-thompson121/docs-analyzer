@@ -216,9 +216,8 @@ def test_cmd_eval_over_threshold_without_yes_aborts_before_any_api_call(
 def test_eval_labels_csv_paths_all_resolve():
     """Sanity check on the real eval/labels.csv shipped with the project.
 
-    Synthetic pages are committed, so they must exist. Public pages are
-    gitignored (they're other publishers' content) and fetched by
-    scripts/fetch_public_samples.py, so each must be listed in sources.csv.
+    Every labeled page must exist, and each public page must also be listed
+    in sources.csv so scripts/fetch_public_samples.py can re-fetch it.
     """
     import csv
 
@@ -231,7 +230,6 @@ def test_eval_labels_csv_paths_all_resolve():
 
     assert sum(label.path.startswith("samples/synthetic/") for label in labels) == 16
     for label in labels:
+        assert (PROJECT_ROOT / label.path).is_file(), f"missing sample: {label.path}"
         if label.path.startswith("samples/public/"):
             assert label.path in fetchable, f"not in sources.csv: {label.path}"
-        else:
-            assert (PROJECT_ROOT / label.path).is_file(), f"missing sample: {label.path}"

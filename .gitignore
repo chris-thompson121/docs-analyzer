@@ -9,7 +9,5 @@ dist/
 out/
 .coverage
 
-# Third-party doc pages: copyrighted, never committed. Rebuild with scripts/fetch_public_samples.py
-samples/public/*
-!samples/public/README.md
-!samples/public/sources.csv
+# Editor settings
+.vscode/

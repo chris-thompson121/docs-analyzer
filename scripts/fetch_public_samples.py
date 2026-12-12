@@ -1,9 +1,8 @@
-"""Download the real public pages listed in samples/public/sources.csv.
+"""Download (or re-download) the real public pages listed in samples/public/sources.csv.
 
-These pages belong to their publishers, so they are gitignored and never
-committed. Anyone who clones the repo runs this script to get the same
-pages the eval was run against (pages can change upstream, so results may
-drift over time).
+The fetched pages are committed, so the recorded results can be rerun
+against the same text. Run this script to add a page or to pick up the
+current versions (pages change upstream, so results may drift).
 
 Three ways a page is fetched (the `method` column):
   markdown  the site serves a Markdown copy at <url>.md
