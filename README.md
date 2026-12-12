@@ -14,7 +14,7 @@ Each page goes through three steps:
 - **Step 1 -- classify.** Claude classifies the page as one of the four Diátaxis types (tutorial, how-to, reference, explanation), with a confidence score, and flags sections that read as a different type than the page overall.
 - **Step 2 -- check.** Claude evaluates the page against the detected type's rules and a style guide, scoped to just that type (a tutorial is never checked against reference rules).
 
-Both LLM steps force a specific tool call via `tool_choice` rather than parsing free-form text, validate the result with Pydantic, and retry exactly once if validation fails -- feeding the validation error back to Claude as the retry prompt. A second failure is recorded, not raised; one bad page shouldn't stop a batch run.
+Both LLM steps use structured outputs (a JSON schema in `output_config.format`) rather than parsing free-form text, validate the result with Pydantic, and retry exactly once if validation fails -- feeding the validation error back to Claude as the retry prompt. (An earlier version forced a tool call via `tool_choice`; Claude Sonnet 5.5 and Opus 5.5 reject that with a 400 error, which the first real eval run surfaced.) A second failure is recorded, not raised; one bad page shouldn't stop a batch run.
 
 ## Architecture
 
@@ -39,13 +39,13 @@ Both LLM steps force a specific tool call via `tool_choice` rather than parsing 
      ┌────────────────────────┐   ┌─────────────────────────────┐
      │ checks_deterministic.py │   │ llm_client.py                 │
      │ Step 0: regex/heading    │   │ classify_page() / check_page() │
-     │ rules. No API call.      │   │ forced tool_choice + pydantic  │
+     │ rules. No API call.      │   │ structured outputs + pydantic  │
      └────────────────────────┘   │ validation + one retry          │
                                     └───────────────┬─────────────────┘
                                                      │
                                ┌──────────────────────┼─────────────────────┐
                                ▼                        ▼                     ▼
-                     rules/diataxis.yaml      rules/style.yaml       tools.py (JSON schemas)
+                     rules/diataxis.yaml      rules/style.yaml       schemas.py (JSON schemas)
                      rules/style.yaml    -->   prompts.py (cached      matching models.py's
                      via rules_loader.py       system block)           pydantic models
                                                      │
@@ -118,7 +118,18 @@ Nothing in this tool pads a prompt or guesses at cost after the fact. `estimate`
 
 ## Results
 
-TODO -- not yet run. The numbers in this section must come from a real `eval/run_eval.py` run over hand-labeled pages (see `eval/labels.csv`), per this project's own rule against reporting invented results. Once `samples/public/` has real, hand-labeled pages and an eval run has been made, this section will report: classification accuracy, confusion matrix, mixed-type precision/recall, average latency, total and per-page cost, and cache hit rate, for each model tested.
+First real run, 2026-12-12: the classify step against 34 hand-labeled pages -- 16 synthetic and 18 real public pages from Anthropic, Dynatrace, Datadog, and Elastic (listed in `samples/public/sources.csv`). Full output, including confusion matrices and every disagreement, is in [eval/RESULTS.md](eval/RESULTS.md).
+
+| | Haiku 5.5 | Sonnet 5.5 |
+|---|---|---|
+| Accuracy, synthetic pages (16) | 16/16 | 16/16 |
+| Accuracy, real pages (18) | 12/18 (67%) | 12/18 (67%) |
+| Mixed-type precision / recall | 19% / 100% | 22% / 100% |
+| Total cost | $0.028 | $0.51 |
+| Average latency | 1.9 s | 1.3 s |
+| Cache hit rate | 97% | 100% |
+
+The synthetic pages were written to be clear examples of each type, so 16/16 says little; the real pages are the meaningful number. Both models flagged nearly every real page as mixed, where the human labels marked none as mixed -- either real-world docs rarely stay within one Diataxis type, or the classifier's threshold for "mixed" is too low. That question is open.
 
 ## Where Claude helps and where human judgment is still needed
 

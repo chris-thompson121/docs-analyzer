@@ -16,6 +16,13 @@ from pydantic import BaseModel, Field, field_validator
 MAX_EXCERPT_WORDS = 20
 
 
+def _lowercase_enum(value: object) -> object:
+    # Structured outputs don't guarantee the capitalization of enum values
+    # (Claude might send "How-to" for "how-to"), per Anthropic's docs. Every
+    # enum here is all-lowercase, so normalizing before validation is safe.
+    return value.lower() if isinstance(value, str) else value
+
+
 class Severity(str, Enum):
     ERROR = "error"
     WARNING = "warning"
@@ -37,6 +44,8 @@ class Finding(BaseModel):
     explanation: str
     suggested_fix: str
 
+    _severity_case = field_validator("severity", mode="before")(_lowercase_enum)
+
     @field_validator("excerpt")
     @classmethod
     def _truncate_excerpt(cls, value: str) -> str:
@@ -55,6 +64,8 @@ class MixedTypeSection(BaseModel):
     heading: str
     belongs_to_type: PageType
 
+    _type_case = field_validator("belongs_to_type", mode="before")(_lowercase_enum)
+
 
 class ClassifyResult(BaseModel):
     """Output of the classify step (Step 1)."""
@@ -63,6 +74,8 @@ class ClassifyResult(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
     is_mixed_type: bool
     mixed_type_sections: list[MixedTypeSection] = Field(default_factory=list)
+
+    _type_case = field_validator("page_type", mode="before")(_lowercase_enum)
 
 
 class CheckResult(BaseModel):

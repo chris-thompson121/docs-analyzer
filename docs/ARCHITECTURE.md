@@ -26,11 +26,11 @@ One section per module: what it's for, and the design decision in it that isn't 
 
 **Key decision:** The check step's prompt renders only the detected type's Diátaxis section (`render_diataxis_section(rules, page_type)`), not all four. A tutorial is checked against tutorial rules only -- it's never told it's missing a parameter reference table, because that's not what a tutorial is for.
 
-## `tools.py`
+## `schemas.py`
 
-**Role:** Hand-written JSON Schema tool definitions (`classify_page`, `report_findings`) for the two forced tool calls.
+**Role:** Hand-written JSON schemas (`CLASSIFY_SCHEMA`, `CHECK_SCHEMA`) sent as structured outputs in `output_config.format`. Structured outputs accept only a subset of JSON Schema (no `minimum`/`maximum`), so ranges are stated in descriptions and enforced by Pydantic.
 
-**Key decision:** Written by hand rather than generated from the Pydantic models via `.model_json_schema()`. Generating it would save a few lines, but would also hand Claude Pydantic's `$defs`/`$ref` structure and auto-generated titles instead of descriptions written for Claude to read. For two tools, writing them directly is clearer than making the schema a generated artifact of a model it needs to stay in lockstep with anyway.
+**Key decision:** Written by hand rather than generated from the Pydantic models via `.model_json_schema()`. Generating it would save a few lines, but would also hand Claude Pydantic's `$defs`/`$ref` structure and auto-generated titles instead of descriptions written for Claude to read. For two schemas, writing them directly is clearer than making the schema a generated artifact of a model it needs to stay in lockstep with anyway.
 
 ## `usage.py`
 
@@ -40,9 +40,9 @@ One section per module: what it's for, and the design decision in it that isn't 
 
 ## `llm_client.py`
 
-**Role:** `classify_page()` and `check_page()` -- the two forced-tool-use calls to Claude, with Pydantic validation and a one-retry policy on validation failure.
+**Role:** `classify_page()` and `check_page()` -- the two structured-output calls to Claude, with Pydantic validation and a one-retry policy on validation failure.
 
-**Key decision:** A forced `tool_choice` guarantees the response is *shaped* like the schema; it doesn't guarantee the values make sense (a confidence of 7, an empty required string that technically isn't empty). Pydantic validation is a second, independent line of defense for that. On failure, the validation error is sent back to Claude as an `is_error` tool_result and the call is retried exactly once; a second failure is recorded on the result (`validation_failed=True`), never raised, so one bad page can't take down a batch run.
+**Key decision:** Structured outputs, not forced tool use. The first version forced a tool call with `tool_choice`; Claude Sonnet 5.5 and Opus 5.5 reject that with a 400 error, and Anthropic's docs name structured outputs as the replacement (they work on every model). Structured outputs guarantee the response is *shaped* like the schema; they don't guarantee the values make sense (a confidence of 7, which the schema can't rule out). Pydantic validation is a second, independent line of defense for that, and it also lowercases enum values, since structured outputs don't guarantee their capitalization. On failure, the validation error is sent back to Claude in a follow-up message and the call is retried exactly once (except after a refusal or a response cut off at `max_tokens`, where a retry wouldn't help); a second failure is recorded on the result (`validation_failed=True`), never raised, so one bad page can't take down a batch run.
 
 ## `cost.py`
 
@@ -96,4 +96,4 @@ One section per module: what it's for, and the design decision in it that isn't 
 
 **Role:** `FakeAnthropicClient` -- a minimal stand-in implementing only `client.messages.create(...)`, returning pre-scripted responses in order.
 
-**Key decision:** Not a mocking-library mock. A plain class with a `.calls` list and a queue of canned `FakeMessage` objects is enough to drive every code path (including the validation-retry path, by scripting "bad response, then good response") and makes the request a test is asserting on (`client.messages.calls[0]["tool_choice"]`, for instance) trivial to inspect.
+**Key decision:** Not a mocking-library mock. A plain class with a `.calls` list and a queue of canned `FakeMessage` objects is enough to drive every code path (including the validation-retry path, by scripting "bad response, then good response") and makes the request a test is asserting on (`client.messages.calls[0]["output_config"]`, for instance) trivial to inspect.

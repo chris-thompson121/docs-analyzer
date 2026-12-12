@@ -9,18 +9,16 @@ from pathlib import Path
 import pytest
 
 from docs_quality_analyzer import cli
-from tests.fakes import FakeAnthropicClient, FakeMessage, FakeToolUseBlock, FakeUsage
+from tests.fakes import FakeAnthropicClient, FakeMessage, FakeJsonBlock, FakeUsage
 
 
 def _classify_block(page_type="how-to"):
-    return FakeToolUseBlock(
-        name="classify_page",
-        input={"page_type": page_type, "confidence": 0.9, "is_mixed_type": False, "mixed_type_sections": []},
+    return FakeJsonBlock(input={"page_type": page_type, "confidence": 0.9, "is_mixed_type": False, "mixed_type_sections": []},
     )
 
 
 def _check_block(findings=None):
-    return FakeToolUseBlock(name="report_findings", input={"findings": findings or []})
+    return FakeJsonBlock(input={"findings": findings or []})
 
 
 def _two_call_responses():
@@ -214,12 +212,25 @@ def test_cmd_eval_over_threshold_without_yes_aborts_before_any_api_call(
     assert not (tmp_path / "eval" / "RESULTS.md").exists()
 
 
-def test_eval_labels_csv_paths_all_exist():
-    """Sanity check on the real eval/labels.csv shipped with the project."""
+def test_eval_labels_csv_paths_all_resolve():
+    """Sanity check on the real eval/labels.csv shipped with the project.
+
+    Synthetic pages are committed, so they must exist. Public pages are
+    gitignored (they're other publishers' content) and fetched by
+    scripts/fetch_public_samples.py, so each must be listed in sources.csv.
+    """
+    import csv
+
     from docs_quality_analyzer.config import PROJECT_ROOT
     from docs_quality_analyzer.evaluation import load_labels
 
     labels = load_labels(PROJECT_ROOT / "eval" / "labels.csv")
-    assert len(labels) == 16
+    with open(PROJECT_ROOT / "samples" / "public" / "sources.csv", encoding="utf-8") as f:
+        fetchable = {f"samples/public/{row['file']}" for row in csv.DictReader(f)}
+
+    assert sum(label.path.startswith("samples/synthetic/") for label in labels) == 16
     for label in labels:
-        assert (PROJECT_ROOT / label.path).is_file(), f"missing sample: {label.path}"
+        if label.path.startswith("samples/public/"):
+            assert label.path in fetchable, f"not in sources.csv: {label.path}"
+        else:
+            assert (PROJECT_ROOT / label.path).is_file(), f"missing sample: {label.path}"

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from docs_quality_analyzer.config import get_model_pricing
 from docs_quality_analyzer.pipeline import discover_markdown_files, process_page
-from tests.fakes import FakeAnthropicClient, FakeMessage, FakeToolUseBlock, FakeUsage
+from tests.fakes import FakeAnthropicClient, FakeMessage, FakeJsonBlock, FakeUsage
 
 PRICING = get_model_pricing("claude-haiku-5-5")
 
@@ -22,14 +22,12 @@ def test_discover_markdown_files_finds_md_recursively_and_ignores_others(tmp_pat
 
 
 def _classify_block(page_type="how-to"):
-    return FakeToolUseBlock(
-        name="classify_page",
-        input={"page_type": page_type, "confidence": 0.9, "is_mixed_type": False, "mixed_type_sections": []},
+    return FakeJsonBlock(input={"page_type": page_type, "confidence": 0.9, "is_mixed_type": False, "mixed_type_sections": []},
     )
 
 
 def _check_block(findings=None):
-    return FakeToolUseBlock(name="report_findings", input={"findings": findings or []})
+    return FakeJsonBlock(input={"findings": findings or []})
 
 
 def test_process_page_runs_classify_then_check_and_builds_a_report(tmp_path: Path):
@@ -54,9 +52,7 @@ def test_process_page_skips_check_call_when_classify_fails_validation(tmp_path: 
     page = tmp_path / "example.md"
     page.write_text("Some text.\n")
 
-    bad_block = FakeToolUseBlock(
-        name="classify_page",
-        input={"page_type": "how-to", "confidence": 99, "is_mixed_type": False, "mixed_type_sections": []},
+    bad_block = FakeJsonBlock(input={"page_type": "how-to", "confidence": 99, "is_mixed_type": False, "mixed_type_sections": []},
     )
     client = FakeAnthropicClient(
         [

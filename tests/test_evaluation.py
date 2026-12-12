@@ -15,15 +15,13 @@ from docs_quality_analyzer.evaluation import (
     load_labels,
     render_results_markdown,
 )
-from tests.fakes import FakeAnthropicClient, FakeMessage, FakeToolUseBlock, FakeUsage
+from tests.fakes import FakeAnthropicClient, FakeMessage, FakeJsonBlock, FakeUsage
 
 PRICING = get_model_pricing("claude-haiku-5-5")
 
 
-def _classify_block(page_type: str, is_mixed: bool = False) -> FakeToolUseBlock:
-    return FakeToolUseBlock(
-        name="classify_page",
-        input={"page_type": page_type, "confidence": 0.9, "is_mixed_type": is_mixed, "mixed_type_sections": []},
+def _classify_block(page_type: str, is_mixed: bool = False) -> FakeJsonBlock:
+    return FakeJsonBlock(input={"page_type": page_type, "confidence": 0.9, "is_mixed_type": is_mixed, "mixed_type_sections": []},
     )
 
 

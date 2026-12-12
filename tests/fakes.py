@@ -9,15 +9,19 @@ exercise the validation-retry path deterministically.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 
 
 @dataclass
-class FakeToolUseBlock:
-    name: str
-    input: dict
-    id: str = "toolu_fake"
-    type: str = "tool_use"
+class FakeTextBlock:
+    text: str
+    type: str = "text"
+
+
+def FakeJsonBlock(input: dict) -> FakeTextBlock:
+    """A text block holding JSON, as a structured-outputs response returns it."""
+    return FakeTextBlock(text=json.dumps(input))
 
 
 @dataclass
@@ -32,6 +36,7 @@ class FakeUsage:
 class FakeMessage:
     content: list
     usage: FakeUsage = field(default_factory=FakeUsage)
+    stop_reason: str = "end_turn"
 
 
 class _FakeMessages:
