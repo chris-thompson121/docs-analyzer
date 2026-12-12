@@ -17,6 +17,6 @@ explanation-dd-otel-w3c-blog.md,https://www.datadoghq.com/blog/monitor-otel-with
 landing-dd-docs-home.md,https://docs.datadoghq.com/,html
 howto-dd-agent-getting-started.md,https://docs.datadoghq.com/getting_started/agent/,markdown
 tutorial-es-vector-full-text.md,https://www.elastic.co/docs/solutions/vector-database/vector-full-text-search,markdown
-es-explore-analyze.md,https://www.elastic.co/docs/explore-analyze,markdown
+explanation-es-explore-analyze.md,https://www.elastic.co/docs/explore-analyze,markdown
 explanation-es-ai-features.md,https://www.elastic.co/docs/explore-analyze/ai-features,markdown
 howto-es-kibana-reporting.md,https://www.elastic.co/docs/deploy-manage/kibana-reporting-configuration,markdown

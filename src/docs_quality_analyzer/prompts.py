@@ -15,8 +15,10 @@ from typing import Optional
 
 from docs_quality_analyzer.models import PageType
 from docs_quality_analyzer.rules_loader import (
+    load_aeo_rules,
     load_diataxis_rules,
     load_style_rules,
+    render_aeo_section,
     render_diataxis_section,
     render_style_section,
 )
@@ -39,6 +41,25 @@ CHECK_INSTRUCTIONS = (
     "has no violations, report an empty list of findings -- do not "
     "invent findings to have something to say."
 )
+
+
+AEO_INSTRUCTIONS = (
+    "You are rating a Markdown documentation page against answer engine "
+    "optimization (AEO) rules: how well both people and AI search tools "
+    "can find, understand, and cite it. For each rule below, give a "
+    "rating of meets, partly, or fails, using the rule's own description "
+    "of each rating. Before the rating, quote the page text that most "
+    "supports it as evidence (at most 20 words, copied exactly), then "
+    "explain the rating in one sentence. Use not_applicable only when the "
+    "page gives the rule nothing to judge, and leave evidence empty in "
+    "that case. Rate the page as written; don't reward or penalize it for "
+    "its subject or its Diataxis type."
+)
+
+
+def build_aeo_system(aeo_rules: Optional[list[dict]] = None) -> str:
+    rules = aeo_rules if aeo_rules is not None else load_aeo_rules()
+    return f"{AEO_INSTRUCTIONS}\n\n{render_aeo_section(rules)}"
 
 
 def build_classify_system(diataxis_rules: Optional[dict] = None) -> str:

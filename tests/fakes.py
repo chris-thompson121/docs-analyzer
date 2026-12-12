@@ -54,3 +54,16 @@ class _FakeMessages:
 class FakeAnthropicClient:
     def __init__(self, responses: list[FakeMessage]):
         self.messages = _FakeMessages(responses)
+
+
+def fake_aeo_ratings(rating: str = "meets", skip: tuple[str, ...] = ()) -> dict:
+    """An AEO response rating every Claude-rated rule in rules/aeo.yaml the same way."""
+    from docs_quality_analyzer.rules_loader import claude_rated_aeo_rules, load_aeo_rules
+
+    return {
+        "ratings": {
+            rule["id"]: {"evidence": "a quote", "explanation": "A reason.", "rating": rating}
+            for rule in claude_rated_aeo_rules(load_aeo_rules())
+            if rule["id"] not in skip
+        }
+    }

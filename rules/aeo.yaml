@@ -1,0 +1,206 @@
+# Answer engine optimization (AEO/GEO) rules: writing so that both people
+# and AI search tools can find, understand, and cite a page.
+#
+# Source: "How to write for AI search", Dynatrace style guide
+# https://styleguide.dynatrace.com/docs/best-practices/write-for-answer-engine-optimization
+# Restated here in our own words, not copied. Rules are in the source's order.
+#
+# Each rule has:
+#   id        stable identifier, used as the rating's rule_id
+#   title     short name shown in the report
+#   guideline what the rule asks for, written for a technical writer
+#   judged_by code           measured from the Markdown, no API call
+#             claude         rated by Claude, which must quote evidence
+#             not_applicable can't be judged from a Markdown file (see `why`)
+#   meets / partly / fails   what each rating looks like, for Claude-rated
+#             rules. Written down so ratings stay consistent page to page.
+#   thresholds  numbers that decide a code-measured rating.
+#
+# Scoring: meets = 1, partly = 0.5, fails = 0. Rules rated not_applicable,
+# either here or by Claude for a specific page, are left out of the total.
+# Page score = points earned / points possible, shown as 0-100%.
+
+rules:
+  - id: aeo-task-oriented-title
+    title: Title names the reader's goal
+    guideline: >
+      The page title and opening describe what the reader is trying to get
+      done, not the name of a product feature or category. "Troubleshoot
+      slow service responses" beats "Distributed tracing overview".
+    judged_by: claude
+    meets: The title states a task, question, or outcome a reader would search for.
+    partly: The title names a topic clearly but not the reader's goal.
+    fails: The title is only a feature name, product name, or vague category ("Overview", "Dashboards").
+
+  - id: aeo-key-info-first
+    title: Key information in the first paragraph
+    guideline: >
+      The first paragraph tells the reader what the page is about and gives
+      the main definition, summary, or takeaway, journalism-style, so a
+      reader (or an AI tool quoting one passage) gets the point without
+      reading further.
+    judged_by: claude
+    meets: The first paragraph defines or summarizes the subject in a way that would stand alone as an answer.
+    partly: The first paragraph sets context but the main point comes later.
+    fails: The page opens with preamble, history, or navigation, and the main point is buried.
+
+  - id: aeo-front-loaded-keywords
+    title: Sentences lead with the key term
+    guideline: >
+      Put the term a reader would search for near the start of the sentence
+      ("The DQL filter command isolates log records..."), rather than
+      after a lead-in clause ("To filter your log records, use...").
+    judged_by: claude
+    meets: Most key sentences (openings of sections, definitions) start with their subject term.
+    partly: Some do; many key terms sit after introductory clauses.
+    fails: Key terms are routinely buried mid-sentence or late in paragraphs.
+
+  - id: aeo-plain-words
+    title: Simple, recognizable words
+    guideline: >
+      Use plain, industry-standard terms a global audience recognizes.
+      Technical terms are fine when they're the customer-facing standard;
+      internal jargon and inflated wording ("commence telemetry ingestion")
+      are not.
+    judged_by: claude
+    meets: Wording is plain; technical terms are standard and expected by the audience.
+    partly: Mostly plain, with a few instances of jargon or inflated wording.
+    fails: Internal jargon or inflated wording is common enough to slow a reader down.
+
+  - id: aeo-parallel-structure
+    title: Parallel lists and headings
+    guideline: >
+      Items in the same list, and headings at the same level, share one
+      grammatical form: all action-verb phrases or all noun phrases, not a
+      mix.
+    judged_by: claude
+    meets: Lists and sibling headings are consistently parallel.
+    partly: One or two lists or heading groups mix forms.
+    fails: Mixed forms are common across lists and headings.
+
+  - id: aeo-descriptive-headings
+    title: Descriptive H2/H3 headings
+    guideline: >
+      Break the page into sections with headings that say what each section
+      contains. Question-style headings ("What is a management zone?") work
+      well where a reader would ask that question.
+    judged_by: claude
+    meets: Every section has a heading, and each heading describes its content specifically.
+    partly: Headings exist but some are vague ("Details", "More info") or long stretches have none.
+    fails: Few or no headings, or headings that don't tell the reader what's in the section.
+
+  - id: aeo-no-gerund-headings
+    title: Headings use active verbs, not "-ing"
+    guideline: >
+      Write "Configure alerts", not "Configuring alerts". The imperative
+      form is shorter and reads as a direct statement.
+    judged_by: code
+    # A heading counts as gerund-led if its first word ends in "ing"
+    # (excluding a short allowlist such as "Troubleshooting", "Pricing").
+    thresholds:
+      meets_max_ratio: 0.0     # no gerund-led headings
+      partly_max_ratio: 0.25   # up to a quarter of headings
+
+  - id: aeo-use-lists
+    title: Lists for steps and sets of items
+    guideline: >
+      Use a numbered list when order matters (a procedure) and a bulleted
+      list otherwise. Don't write steps or a set of parallel items as a
+      running paragraph. Keep lists short and indent sub-items correctly.
+    judged_by: claude
+    meets: Procedures are numbered and sets of items are bulleted.
+    partly: Mostly, but at least one procedure or item set is written as prose.
+    fails: Procedures or item sets are routinely written as paragraphs.
+
+  - id: aeo-bold-emphasis
+    title: Bold for emphasis and UI names, nothing else
+    guideline: >
+      Use bold for UI elements (buttons, page names) and, sparingly, for key
+      terms. Don't use italics, underline, color, or quotation marks for
+      emphasis.
+    judged_by: code
+    # Counts italic (*x*, _x_) and underline (<u>) spans outside code, and
+    # flags bold if more than `max_bold_per_100_words` bold spans appear.
+    thresholds:
+      max_italic_spans_for_meets: 0
+      max_italic_spans_for_partly: 3
+      max_bold_per_100_words: 3
+
+  - id: aeo-tables-for-comparisons
+    title: Tables for data that compares items
+    guideline: >
+      When content compares several items across the same attributes
+      (features, versions, platforms, permissions), present it as a table,
+      not as prose.
+    judged_by: claude
+    meets: Comparative data is in tables, or the page has no comparative data.
+    partly: Some comparative data is in prose that would read better as a table.
+    fails: Substantial comparisons are buried in paragraphs.
+
+  - id: aeo-short-paragraphs
+    title: Short paragraphs
+    guideline: >
+      Keep paragraphs short, one idea each, with white space between them.
+    judged_by: code
+    # A paragraph is a block of prose (not a list, table, heading, or code).
+    thresholds:
+      long_paragraph_words: 80
+      meets_max_long: 0
+      partly_max_long: 2
+
+  - id: aeo-one-content-type-per-section
+    title: One content type per section
+    guideline: >
+      Keep explanation, procedure, and reference data apart. Don't embed
+      steps inside an explanatory paragraph, or a list of values inside a
+      sentence; give each its own form (prose, numbered list, table).
+    judged_by: claude
+    meets: Each section sticks to one content type, in the form that suits it.
+    partly: A few sections mix types (e.g. steps or settings tucked into explanatory prose).
+    fails: Mixing is common; readers must dig steps or values out of paragraphs.
+
+  - id: aeo-definitive-language
+    title: Definitive, confident language
+    guideline: >
+      State what the product does directly. Avoid hedges ("might",
+      "could", "may", "possibly") unless the uncertainty is real. Aim for
+      the tone of an analyst: neither flat nor overhyped.
+    judged_by: claude
+    meets: Claims are direct; hedges appear only where uncertainty is genuine.
+    partly: Some avoidable hedging, or occasional overstatement.
+    fails: Hedging is frequent, or the tone is promotional rather than factual.
+
+  - id: aeo-credible-sources
+    title: Signals of expertise and sources
+    guideline: >
+      Strengthen credibility with citations of reputable sources, quotes
+      from subject-matter experts, case studies, or first-hand examples.
+    judged_by: claude
+    # Most product reference and how-to pages don't need citations; Claude
+    # should rate not_applicable there rather than penalize the page.
+    meets: Claims that need support are backed by sources, data, or concrete first-hand examples.
+    partly: Some support, but notable claims are unsupported.
+    fails: The page makes claims that need support and offers none.
+
+  - id: aeo-no-interruptions
+    title: No ads or interruptions
+    guideline: >
+      Keep ads, pop-ups, login walls, and script-rendered widgets out of the
+      way of the content.
+    judged_by: not_applicable
+    why: >
+      These are features of the rendered web page. A Markdown file doesn't
+      contain them, so the tool can't see them.
+
+  - id: aeo-key-info-visible
+    title: Key information visible in the text
+    guideline: >
+      Don't hide essential information in tooltips, collapsed sections,
+      images, downloadable files, or other pages. Put it in the page text.
+    judged_by: claude
+    # Partially judgeable: Markdown exports usually flatten tabs and
+    # accordions, so those can't be seen. Links to downloads (.zip, .pdf)
+    # and images that appear to carry essential content can.
+    meets: Essential information is in the text itself.
+    partly: Some essential information is only in an image, a download, or another page.
+    fails: The page depends on images, downloads, or other pages for its main content.

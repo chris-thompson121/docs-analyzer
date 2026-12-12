@@ -33,17 +33,24 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from pydantic import BaseModel, ValidationError
 
-from docs_quality_analyzer.models import CheckResult, ClassifyResult, PageType
-from docs_quality_analyzer.prompts import build_check_system, build_classify_system
-from docs_quality_analyzer.schemas import CHECK_SCHEMA, CLASSIFY_SCHEMA
+from docs_quality_analyzer.models import AEOAssessment, CheckResult, ClassifyResult, PageType
+from docs_quality_analyzer.prompts import build_aeo_system, build_check_system, build_classify_system
+from docs_quality_analyzer.rules_loader import claude_rated_aeo_rules, load_aeo_rules
+from docs_quality_analyzer.schemas import CHECK_SCHEMA, CLASSIFY_SCHEMA, build_aeo_schema
 from docs_quality_analyzer.usage import TokenUsage
 
-CLASSIFY_MAX_TOKENS = 1024
-CHECK_MAX_TOKENS = 8192
+# Claude Haiku 5.5, Sonnet 5.5, and Opus 5.5 think by default, and thinking
+# tokens count toward max_tokens alongside the JSON answer. These are
+# ceilings, not targets (billing is for tokens actually used); they're set
+# well above observed use so a long think can't cut the JSON off. An AEO
+# limit of 4096 did exactly that: ~3,000 thinking tokens + ~1,000 of JSON.
+CLASSIFY_MAX_TOKENS = 4096
+CHECK_MAX_TOKENS = 16000
+AEO_MAX_TOKENS = 16000
 
 # stop_reasons where the output may not match the schema and a retry of the
 # same request wouldn't fix it.
@@ -85,10 +92,19 @@ def _call_structured(
     json_schema: dict,
     schema: type[BaseModel],
     max_tokens: int,
+    extra_check: Optional[Callable[[BaseModel], Optional[str]]] = None,
 ) -> LLMCallResult:
     system = [{"type": "text", "text": system_text, "cache_control": {"type": "ephemeral"}}]
     output_config = {"format": {"type": "json_schema", "schema": json_schema}}
     messages: list[dict] = [{"role": "user", "content": user_content}]
+
+    def validate(text: str) -> tuple[Optional[BaseModel], Optional[str]]:
+        parsed, error = _validate(schema, text)
+        if parsed is not None and extra_check is not None:
+            error = extra_check(parsed)
+            if error is not None:
+                parsed = None
+        return parsed, error
 
     def send() -> Any:
         return client.messages.create(
@@ -108,7 +124,7 @@ def _call_structured(
     if no_retry:
         parsed, error = None, no_retry
     else:
-        parsed, error = _validate(schema, text)
+        parsed, error = validate(text)
         if error is not None:
             messages.append({"role": "assistant", "content": text})
             messages.append(
@@ -123,7 +139,7 @@ def _call_structured(
             retry = send()
             usage = usage + TokenUsage.from_api_usage(retry.usage)
             no_retry = _NO_RETRY_STOP_REASONS.get(getattr(retry, "stop_reason", None))
-            parsed, error = (None, no_retry) if no_retry else _validate(schema, _response_text(retry))
+            parsed, error = (None, no_retry) if no_retry else validate(_response_text(retry))
 
     return LLMCallResult(
         model=model,
@@ -156,4 +172,28 @@ def check_page(client: Any, page_text: str, page_type: PageType, model: str) -> 
         json_schema=CHECK_SCHEMA,
         schema=CheckResult,
         max_tokens=CHECK_MAX_TOKENS,
+    )
+
+
+def aeo_assess_page(client: Any, page_text: str, model: str, aeo_rules: Optional[list[dict]] = None) -> LLMCallResult:
+    """Rate the page against every Claude-rated rule in rules/aeo.yaml."""
+    rules = aeo_rules if aeo_rules is not None else load_aeo_rules()
+    rule_ids = [rule["id"] for rule in claude_rated_aeo_rules(rules)]
+
+    def every_rule_rated(parsed: BaseModel) -> Optional[str]:
+        missing = set(rule_ids) - set(parsed.ratings)
+        extra = set(parsed.ratings) - set(rule_ids)
+        if missing or extra:
+            return f"Ratings must cover exactly these rules. Missing: {sorted(missing)}. Unexpected: {sorted(extra)}."
+        return None
+
+    return _call_structured(
+        client,
+        model=model,
+        system_text=build_aeo_system(rules),
+        user_content=f"Rate this page:\n\n{page_text}",
+        json_schema=build_aeo_schema(rule_ids),
+        schema=AEOAssessment,
+        max_tokens=AEO_MAX_TOKENS,
+        extra_check=every_rule_rated,
     )

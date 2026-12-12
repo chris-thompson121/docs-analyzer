@@ -56,9 +56,15 @@ One section per module: what it's for, and the design decision in it that isn't 
 
 **Key decision:** `PageReport` is a plain dataclass, not a Pydantic model, unlike `Finding`/`ClassifyResult`/`CheckResult`. Those three validate untrusted LLM output at a boundary; `PageReport` is assembled entirely from data this codebase already validated. Reaching for Pydantic there would add runtime validation cost and ceremony for no safety benefit.
 
+## `aeo.py`
+
+**Role:** The AEO score. Measures the rules `rules/aeo.yaml` marks `judged_by: code` (gerund headings, emphasis, paragraph length), merges them with Claude's ratings for the `judged_by: claude` rules, checks each Claude quote against the page (`evidence_is_on_page`), and computes the score.
+
+**Key decision:** The score is built from per-rule ratings on a three-level scale, not asked of Claude as a number. A model-generated "73%" can't be checked and moves between runs; a rating with a quoted reason can be checked, and the score derived from those ratings is reproducible arithmetic. The Claude schema (`schemas.build_aeo_schema`) is generated from the rules file with one *required* property per rule, so the API guarantees every rule gets rated, and each rating lists evidence and explanation before the rating itself, so Claude quotes before it decides.
+
 ## `pipeline.py`
 
-**Role:** `process_page()` -- runs Steps 0, 1, and 2 for one page and builds its report. `discover_markdown_files()` finds `.md` files under a directory.
+**Role:** `process_page()` -- runs Steps 0 to 3 for one page and builds its report. `discover_markdown_files()` finds `.md` files under a directory.
 
 **Key decision:** This is the *only* code path that runs a page through the pipeline. `check` and `batch` both call it, so a page checked individually behaves identically to the same page checked as part of a batch -- there's no second implementation to drift out of sync.
 

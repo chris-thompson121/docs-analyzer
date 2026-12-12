@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import anthropic
@@ -66,7 +67,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     client = build_client()
     try:
-        report = process_page(client, page, model, pricing)
+        report = process_page(client, page, model, pricing, aeo=not args.no_aeo)
     except Exception as exc:  # noqa: BLE001 -- surfaced as a clear one-liner, see below
         print(_format_api_error(exc))
         return 1
@@ -91,7 +92,7 @@ def cmd_batch(args: argparse.Namespace) -> int:
         print(f"No Markdown files found under {args.directory}.")
         return 0
 
-    batch_estimate = estimate_batch_cost(pages, pricing)
+    batch_estimate = estimate_batch_cost(pages, pricing, aeo=not args.no_aeo)
     if not confirm_batch_run(batch_estimate.page_count, batch_estimate.estimated_cost_usd, args.yes):
         print("Aborted.")
         return 1
@@ -104,7 +105,7 @@ def cmd_batch(args: argparse.Namespace) -> int:
     failures = 0
     for page in pages:
         try:
-            report = process_page(client, page, model, pricing)
+            report = process_page(client, page, model, pricing, aeo=not args.no_aeo)
         except Exception as exc:  # noqa: BLE001 -- one bad page shouldn't stop the batch
             print(f"{page}: {_format_api_error(exc)}")
             failures += 1
@@ -112,7 +113,10 @@ def cmd_batch(args: argparse.Namespace) -> int:
         _write_report(report, out_dir)
         total_cost += report.cost_usd
         type_label = report.page_type.value if report.page_type else "unknown"
-        print(f"{page}: {type_label} -- ${report.cost_usd:.4f}")
+        aeo_label = ""
+        if report.aeo is not None:
+            aeo_label = f", AEO {report.aeo.score:.0%}" if report.aeo.score is not None else ", AEO n/a"
+        print(f"{page}: {type_label}{aeo_label} -- ${report.cost_usd:.4f}")
 
     succeeded = len(pages) - failures
     print(f"Processed {succeeded}/{len(pages)} pages. Total cost: ${total_cost:.4f}")
@@ -127,7 +131,7 @@ def cmd_estimate(args: argparse.Namespace) -> int:
         print(f"No Markdown files found under {args.directory}.")
         return 0
 
-    batch_estimate = estimate_batch_cost(pages, pricing)
+    batch_estimate = estimate_batch_cost(pages, pricing, aeo=not args.no_aeo)
     print(f"{batch_estimate.page_count} page(s), model={model}")
     print(f"Estimated cost: ${batch_estimate.estimated_cost_usd:.4f}")
     print("This is an approximation from word counts, not the API's own tokenizer -- actual cost may differ.")
@@ -181,6 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
     check_parser.add_argument("--model", default="haiku", help="Short name (haiku, sonnet, opus) or full model ID.")
     check_parser.add_argument("--format", choices=["md", "json"], default="md")
     check_parser.add_argument("--out", default=None, help="Directory to write the report to, instead of stdout.")
+    check_parser.add_argument("--no-aeo", action="store_true", help="Skip the AEO score (saves one API call per page).")
     check_parser.set_defaults(func=cmd_check)
 
     batch_parser = subparsers.add_parser("batch", help="Check every Markdown page under a directory.")
@@ -188,6 +193,7 @@ def build_parser() -> argparse.ArgumentParser:
     batch_parser.add_argument("--model", default="haiku")
     batch_parser.add_argument("--out", default="out")
     batch_parser.add_argument("--yes", action="store_true", help="Skip the cost confirmation prompt.")
+    batch_parser.add_argument("--no-aeo", action="store_true", help="Skip the AEO score (saves one API call per page).")
     batch_parser.set_defaults(func=cmd_batch)
 
     estimate_parser = subparsers.add_parser(
@@ -195,6 +201,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     estimate_parser.add_argument("directory")
     estimate_parser.add_argument("--model", default="haiku")
+    estimate_parser.add_argument("--no-aeo", action="store_true", help="Estimate without the AEO step.")
     estimate_parser.set_defaults(func=cmd_estimate)
 
     eval_parser = subparsers.add_parser(
@@ -210,6 +217,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Reports quote page text, which can hold characters a Windows console
+    # code page can't encode; replace those rather than crash mid-report.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     parser = build_parser()
     args = parser.parse_args(argv)
     return args.func(args)

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from docs_quality_analyzer import cli
-from tests.fakes import FakeAnthropicClient, FakeMessage, FakeJsonBlock, FakeUsage
+from tests.fakes import FakeAnthropicClient, FakeMessage, FakeJsonBlock, FakeUsage, fake_aeo_ratings
 
 
 def _classify_block(page_type="how-to"):
@@ -25,6 +25,7 @@ def _two_call_responses():
     return [
         FakeMessage(content=[_classify_block()], usage=FakeUsage()),
         FakeMessage(content=[_check_block()], usage=FakeUsage()),
+        FakeMessage(content=[FakeJsonBlock(fake_aeo_ratings())], usage=FakeUsage()),
     ]
 
 

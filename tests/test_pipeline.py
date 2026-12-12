@@ -41,7 +41,7 @@ def test_process_page_runs_classify_then_check_and_builds_a_report(tmp_path: Pat
         ]
     )
 
-    report = process_page(client, page, "claude-haiku-5-5", PRICING)
+    report = process_page(client, page, "claude-haiku-5-5", PRICING, aeo=False)
 
     assert report.page_type.value == "how-to"
     assert len(client.messages.calls) == 2  # classify, then check
@@ -61,7 +61,7 @@ def test_process_page_skips_check_call_when_classify_fails_validation(tmp_path: 
         ]
     )
 
-    report = process_page(client, page, "claude-haiku-5-5", PRICING)
+    report = process_page(client, page, "claude-haiku-5-5", PRICING, aeo=False)
 
     assert report.page_type is None
     assert report.classify_validation_failed is True

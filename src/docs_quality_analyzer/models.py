@@ -82,3 +82,40 @@ class CheckResult(BaseModel):
     """Output of the check step (Step 2): everything the model found wrong."""
 
     findings: list[Finding] = Field(default_factory=list)
+
+
+class AEORatingLevel(str, Enum):
+    MEETS = "meets"
+    PARTLY = "partly"
+    FAILS = "fails"
+    NOT_APPLICABLE = "not_applicable"
+
+
+class AEORuleRating(BaseModel):
+    """One AEO rule's rating, from Claude or from a code measurement."""
+
+    evidence: str
+    explanation: str
+    rating: AEORatingLevel
+
+    _rating_case = field_validator("rating", mode="before")(_lowercase_enum)
+
+    @field_validator("evidence")
+    @classmethod
+    def _truncate_evidence(cls, value: str) -> str:
+        words = value.split()
+        if len(words) <= MAX_EXCERPT_WORDS:
+            return value
+        return " ".join(words[:MAX_EXCERPT_WORDS]) + "…"
+
+
+class AEOAssessment(BaseModel):
+    """Output of the AEO step: Claude's rating for each Claude-rated rule, keyed by rule id.
+
+    The structured-output schema makes every rule id a required key, so a
+    missing rating can't come back from the API; the key check in
+    llm_client.aeo_assess_page is the backstop if the rules file and the
+    schema ever drift apart.
+    """
+
+    ratings: dict[str, AEORuleRating]

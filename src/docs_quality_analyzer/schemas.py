@@ -102,3 +102,47 @@ CHECK_SCHEMA = {
     "required": ["findings"],
     "additionalProperties": False,
 }
+
+
+def build_aeo_schema(rule_ids: list[str]) -> dict:
+    """One required property per Claude-rated AEO rule, built from rules/aeo.yaml.
+
+    Making every rule a required key (rather than an array of ratings)
+    means the API itself guarantees each rule gets exactly one rating.
+    Within a rating, evidence and explanation come before rating: with
+    structured outputs, properties are generated in schema order, so
+    Claude writes down its evidence before committing to a verdict.
+    """
+    rating_schema = {
+        "type": "object",
+        "properties": {
+            "evidence": {
+                "type": "string",
+                "description": "An exact quote from the page, at most 20 words, that best supports the rating. Empty if not_applicable.",
+            },
+            "explanation": {
+                "type": "string",
+                "description": "One sentence explaining the rating.",
+            },
+            "rating": {
+                "type": "string",
+                "enum": ["meets", "partly", "fails", "not_applicable"],
+                "description": "Use the rule's own description of meets, partly, and fails.",
+            },
+        },
+        "required": ["evidence", "explanation", "rating"],
+        "additionalProperties": False,
+    }
+    return {
+        "type": "object",
+        "properties": {
+            "ratings": {
+                "type": "object",
+                "properties": {rule_id: rating_schema for rule_id in rule_ids},
+                "required": list(rule_ids),
+                "additionalProperties": False,
+            },
+        },
+        "required": ["ratings"],
+        "additionalProperties": False,
+    }

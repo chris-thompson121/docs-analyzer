@@ -12,11 +12,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
+from docs_quality_analyzer.aeo import AEOResult, build_aeo_result
 from docs_quality_analyzer.checks_deterministic import DeterministicResult
 from docs_quality_analyzer.config import ModelPricing
 from docs_quality_analyzer.cost import compute_actual_cost
 from docs_quality_analyzer.llm_client import LLMCallResult
-from docs_quality_analyzer.models import Finding, MixedTypeSection, PageType
+from docs_quality_analyzer.models import AEORatingLevel, AEORuleRating, Finding, MixedTypeSection, PageType
 from docs_quality_analyzer.usage import TokenUsage
 
 
@@ -35,6 +36,7 @@ class PageReport:
     latency_seconds: float = 0.0
     classify_validation_failed: bool = False
     check_validation_failed: bool = False
+    aeo: Optional[AEOResult] = None
 
 
 def build_page_report(
@@ -44,6 +46,10 @@ def build_page_report(
     classify: LLMCallResult,
     check: Optional[LLMCallResult],
     pricing: ModelPricing,
+    aeo_rules: Optional[list[dict]] = None,
+    aeo_code: Optional[dict[str, AEORuleRating]] = None,
+    aeo_call: Optional[LLMCallResult] = None,
+    page_text: str = "",
 ) -> PageReport:
     """Combine Step 0, Step 1, and Step 2 results into one report.
 
@@ -51,8 +57,10 @@ def build_page_report(
     reliable page_type to check against, so Step 2 is skipped rather
     than guessing one. Deterministic findings are still included either way.
     """
-    usage = classify.usage + (check.usage if check else TokenUsage())
-    latency = classify.latency_seconds + (check.latency_seconds if check else 0.0)
+    calls = [c for c in (classify, check, aeo_call) if c is not None]
+    usage = sum((c.usage for c in calls), TokenUsage())
+    latency = sum(c.latency_seconds for c in calls)
+    aeo = build_aeo_result(aeo_rules, aeo_code or {}, aeo_call.parsed, page_text, aeo_call.error) if aeo_call else None
     findings = list(deterministic.findings)
     if check and check.parsed:
         findings.extend(check.parsed.findings)
@@ -73,6 +81,7 @@ def build_page_report(
         latency_seconds=latency,
         classify_validation_failed=classify.validation_failed,
         check_validation_failed=check.validation_failed if check else False,
+        aeo=aeo,
     )
 
 
@@ -97,7 +106,67 @@ def to_json_dict(report: PageReport) -> dict:
         "latency_seconds": round(report.latency_seconds, 3),
         "classify_validation_failed": report.classify_validation_failed,
         "check_validation_failed": report.check_validation_failed,
+        "aeo": _aeo_json(report.aeo),
     }
+
+
+def _aeo_json(aeo: Optional[AEOResult]) -> Optional[dict]:
+    if aeo is None:
+        return None
+    return {
+        "score": round(aeo.score, 4) if aeo.score is not None else None,
+        "points_earned": aeo.points_earned,
+        "points_possible": aeo.points_possible,
+        "claude_validation_failed": aeo.claude_failed,
+        "claude_error": aeo.claude_error,
+        "rules": [
+            {
+                "rule_id": r.rule_id,
+                "title": r.title,
+                "judged_by": r.judged_by,
+                "rating": r.rating.value,
+                "evidence": r.evidence,
+                "explanation": r.explanation,
+                "evidence_found_on_page": r.evidence_found,
+            }
+            for r in aeo.rules
+        ],
+    }
+
+
+_RATING_LABEL = {
+    AEORatingLevel.MEETS: "Meets",
+    AEORatingLevel.PARTLY: "Partly",
+    AEORatingLevel.FAILS: "Doesn't meet",
+    AEORatingLevel.NOT_APPLICABLE: "N/A",
+}
+
+
+def _render_aeo(aeo: AEOResult) -> list[str]:
+    lines = ["## AEO score"]
+    if aeo.score is None:
+        lines.append(
+            "No overall score: Claude's ratings failed, so only the code-measured "
+            f"rules are shown. Reason: {aeo.claude_error}" if aeo.claude_failed else "No rule could be rated."
+        )
+    else:
+        lines.append(
+            f"**{aeo.score:.0%}** ({aeo.points_earned:g} of {aeo.points_possible:g} points; "
+            "meets = 1, partly = 0.5, doesn't meet = 0, N/A not counted)"
+        )
+    lines.append("")
+    lines.append("| Rule | Rating | Judged by | Why |")
+    lines.append("|---|---|---|---|")
+    for r in aeo.rules:
+        why = r.explanation.replace("|", "\\|").replace("\n", " ")
+        if r.evidence:
+            evidence = r.evidence.replace("|", "\\|").replace("\n", " ")
+            why += f' Evidence: "{evidence}"'
+            if not r.evidence_found:
+                why += " **(quote not found on the page)**"
+        lines.append(f"| {r.title} | {_RATING_LABEL[r.rating]} | {r.judged_by.replace('_', ' ')} | {why} |")
+    lines.append("")
+    return lines
 
 
 def render_markdown(report: PageReport) -> str:
@@ -131,6 +200,9 @@ def render_markdown(report: PageReport) -> str:
             lines.append(f"**Suggested fix:** {f.suggested_fix}")
             lines.append("")
 
+    if report.aeo is not None:
+        lines.extend(_render_aeo(report.aeo))
+
     lines.append("## Cost and usage")
     lines.append(f"- Model: {report.model}")
     lines.append(
@@ -143,7 +215,7 @@ def render_markdown(report: PageReport) -> str:
     lines.append(f"- Estimated cost: ${report.cost_usd:.6f}")
     lines.append(f"- Latency: {report.latency_seconds:.2f}s")
 
-    if report.classify_validation_failed or report.check_validation_failed:
+    if report.classify_validation_failed or report.check_validation_failed or (report.aeo and report.aeo.claude_failed):
         lines.append("")
         lines.append(
             "**Note:** at least one step's response failed schema validation "

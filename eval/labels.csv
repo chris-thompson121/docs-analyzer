@@ -33,3 +33,4 @@ samples/public/howto-dd-agent-getting-started.md,how-to,false
 samples/public/tutorial-es-vector-full-text.md,tutorial,false
 samples/public/explanation-es-ai-features.md,explanation,false
 samples/public/howto-es-kibana-reporting.md,how-to,false
+samples/public/explanation-es-explore-analyze.md,explanation,true

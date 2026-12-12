@@ -8,13 +8,14 @@ Doc teams get told to "run it through an LLM" for review, but that usually means
 
 ## Approach
 
-Each page goes through three steps:
+Each page goes through four steps:
 
 - **Step 0 -- deterministic checks.** Word count, heading structure, code blocks missing a language tag, empty headings, long sentences, vague link text, and a heuristic for multi-action numbered steps. No API call. See [Why deterministic checks don't need a model](#why-deterministic-checks-dont-need-a-model) below.
 - **Step 1 -- classify.** Claude classifies the page as one of the four Diátaxis types (tutorial, how-to, reference, explanation), with a confidence score, and flags sections that read as a different type than the page overall.
 - **Step 2 -- check.** Claude evaluates the page against the detected type's rules and a style guide, scoped to just that type (a tutorial is never checked against reference rules).
+- **Step 3 -- AEO score.** The page is scored against answer engine optimization rules: how well people and AI search tools can find, understand, and cite it. See [AEO score](#aeo-score) below. Skip it with `--no-aeo`.
 
-Both LLM steps use structured outputs (a JSON schema in `output_config.format`) rather than parsing free-form text, validate the result with Pydantic, and retry exactly once if validation fails -- feeding the validation error back to Claude as the retry prompt. (An earlier version forced a tool call via `tool_choice`; Claude Sonnet 5.5 and Opus 5.5 reject that with a 400 error, which the first real eval run surfaced.) A second failure is recorded, not raised; one bad page shouldn't stop a batch run.
+All three LLM steps use structured outputs (a JSON schema in `output_config.format`) rather than parsing free-form text, validate the result with Pydantic, and retry exactly once if validation fails -- feeding the validation error back to Claude as the retry prompt. (An earlier version forced a tool call via `tool_choice`; Claude Sonnet 5.5 and Opus 5.5 reject that with a 400 error, which the first real eval run surfaced.) A second failure is recorded, not raised; one bad page shouldn't stop a batch run.
 
 ## Architecture
 
@@ -108,6 +109,18 @@ docs-quality-analyzer eval --labels eval/labels.csv --models haiku,sonnet
 
 `--model` accepts a short name (`haiku`, `sonnet`, `opus`) or a full model ID; see `config/models.yaml`. The default is `haiku` -- the cheapest current model -- on purpose; see [Cost](#cost).
 
+### AEO score
+
+The rules in `rules/aeo.yaml` restate the guidelines in Dynatrace's [How to write for AI search](https://styleguide.dynatrace.com/docs/best-practices/write-for-answer-engine-optimization). Each rule is tagged by who can judge it:
+
+- **Code (3 rules):** "-ing" headings, emphasis other than bold, and paragraph length are measured from the Markdown, with thresholds set in the rules file.
+- **Claude (12 rules):** judgment calls such as "key information in the first paragraph" or "sentences lead with the key term". Each rule spells out what *meets*, *partly*, and *fails* look like, so ratings stay consistent from page to page. Claude must quote the page as evidence before giving a rating, and the tool checks that each quote is actually on the page; a quote that isn't is flagged in the report.
+- **Not applicable (1 rule):** ads and interruptions are features of a rendered web page, which a Markdown file doesn't contain.
+
+Each rule is rated meets (1 point), partly (0.5), or fails (0). The page score is points earned over points possible, shown as 0-100%; rules rated N/A count toward neither. The score is not a single opaque number: the report lists every rule's rating, who judged it, and the evidence. If Claude's ratings fail, the report shows the code-measured rules but no overall score, since a score over only some rules would read as a full one.
+
+Consistency so far: three Haiku runs on the same page scored 80%, 83%, and 83%, differing on one rule of 16. Agreement with a human rater hasn't been measured yet.
+
 ### Why deterministic checks don't need a model
 
 Whether a heading is empty, whether a code block has a language tag, whether a sentence is over 35 words: these are all questions a regex answers exactly, every time, for free. Spending an API call on them would be slower, cost real money, and -- because LLMs aren't perfectly reliable counters -- would occasionally be *less* accurate than the regex. Step 0 exists so the model is only ever asked to make judgments that genuinely require judgment: what Diátaxis type a page reads as, or whether a paragraph's tone fits a style rule. See `src/docs_quality_analyzer/checks_deterministic.py`.
@@ -141,11 +154,15 @@ TODO -- to be filled in from the actual disagreements an eval run surfaces (see 
 - `estimate` and the batch/eval confirmation gate approximate token counts from word counts (`estimate_tokens_from_text`), not Claude's actual tokenizer. The real cost, reported after a run, can differ.
 - `batch`'s output directory is flat: two pages with the same filename in different subdirectories will overwrite each other's report.
 - The evaluation harness currently scores only the classify step (page type, confidence, mixed-type flag) against hand labels. It does not yet score the check step's findings against any ground truth, because no labeled "these are the correct findings for this page" dataset exists.
+- The AEO score hasn't been checked against human ratings yet; the per-rule evidence makes each rating inspectable, but that's not the same as validated.
+- The code-measured AEO thresholds count long paragraphs and gerund headings in absolute terms or simple ratios, so very long pages can be marked down for a handful of exceptions.
+- Haiku 5.5, Sonnet 5.5, and Opus 5.5 think before answering by default. That improves judgment calls but is most of each page's output tokens and latency (roughly a minute per page with all three steps on Haiku).
 - `config/pricing.yaml` and `config/models.yaml` are a point-in-time snapshot (dated inside each file) of Anthropic's published pricing and model lineup. They will go stale; nothing in this project fetches pricing live.
 
 ## Next steps
 
-- Add real, hand-labeled pages to `samples/public/`, extend `eval/labels.csv`, and run `eval/run_eval.py` for the first real numbers.
+- Measure AEO agreement with a human rater: hand-rate a handful of pages per rule and report how often Claude's rating matches.
+- Run the classify and AEO calls concurrently; they're independent, and doing so would cut per-page latency.
 - Consider scoring Step 2 finding quality (precision/recall against a hand-marked set of expected findings), not just the classify step.
 - Consider a confidence threshold below which `is_mixed_type` or a low-confidence `page_type` triggers a required human review, rather than just reporting the number.
 

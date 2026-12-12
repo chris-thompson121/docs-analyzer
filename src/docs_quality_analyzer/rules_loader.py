@@ -52,6 +52,27 @@ def render_diataxis_section(diataxis_rules: dict, page_type: Optional[PageType] 
     return "\n".join(lines)
 
 
+def load_aeo_rules(path: Optional[Path] = None) -> list[dict]:
+    with (path or RULES_DIR / "aeo.yaml").open("r", encoding="utf-8") as f:
+        return yaml.safe_load(f)["rules"]
+
+
+def claude_rated_aeo_rules(aeo_rules: list[dict]) -> list[dict]:
+    return [rule for rule in aeo_rules if rule["judged_by"] == "claude"]
+
+
+def render_aeo_section(aeo_rules: list[dict]) -> str:
+    """Render only the Claude-rated rules, with what each rating looks like."""
+    lines = ["### AEO rules"]
+    for rule in claude_rated_aeo_rules(aeo_rules):
+        lines.append(f"#### {rule['id']}: {rule['title']}")
+        lines.append(rule["guideline"].strip())
+        lines.append(f"- meets: {rule['meets']}")
+        lines.append(f"- partly: {rule['partly']}")
+        lines.append(f"- fails: {rule['fails']}")
+    return "\n".join(lines)
+
+
 def render_style_section(style_rules: list[dict]) -> str:
     lines = ["### Style rules"]
     lines.extend(f"- {rule['id']}: {rule['description']}" for rule in style_rules)
