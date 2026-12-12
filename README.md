@@ -1,6 +1,8 @@
 # Docs Quality Analyzer
 
-A command-line tool that checks Markdown documentation pages against the [Diátaxis](https://diataxis.fr) framework and a style guide, using the Claude API.
+A command-line tool that checks Markdown documentation pages against the [Diátaxis](https://diataxis.fr) framework, a style guide, and answer engine optimization (AEO) guidelines, using the Claude API.
+
+**[View the report for 21 real documentation pages](https://chris-thompson121.github.io/docs-analyzer/)**: scores, a page-by-rule grid, and every page's findings and evidence. It's one self-contained file ([`docs/index.html`](docs/index.html)), so you can also download it and open it offline.
 
 ## The problem
 
@@ -105,6 +107,9 @@ docs-quality-analyzer batch samples/synthetic --out out/
 
 # Score classify-step accuracy against hand labels for one or more models
 docs-quality-analyzer eval --labels eval/labels.csv --models haiku,sonnet
+
+# Build the HTML report from a directory of JSON reports -- no API calls
+docs-quality-analyzer site out/ --out docs/index.html --repo-url https://github.com/<you>/<repo>
 ```
 
 `--model` accepts a short name (`haiku`, `sonnet`, `opus`) or a full model ID; see `config/models.yaml`. The default is `haiku` -- the cheapest current model -- on purpose; see [Cost](#cost).

@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs Quality Analyzer report</title>
+<style>
+/* Tokens by role. Light and dark are each selected values, not an automatic
+   flip; the OS setting picks one unless the theme button has stamped
+   data-theme on <html>. Rating colors: meets is blue rather than green
+   because green vs red fails the deuteranopia separation check (OKLab
+   Delta E 4.0); blue / amber / red clears it (worst 22.4), and every rating
+   also carries an icon and a text label. */
+:root {
+  color-scheme: light;
+  --plane: #f9f9f9;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #666666;
+  --hairline: #e7e7e7;
+  --axis: #c2c2c2;
+  --ring: rgba(11, 11, 11, 0.10);
+  --bar: #257de0;
+  --track: #eef3fa;
+  --link: #1b64be;
+  --meets: #257de0;
+  --meets-ink: #ffffff;
+  --partly: #fbb315;
+  --partly-ink: #0b0b0b;
+  --fails: #dc3c3d;
+  --fails-ink: #ffffff;
+  --na-ink: #8a8a8a;
+  --error: #dc3c3d;
+  --warning: #fbb315;
+  --suggestion: #8a8a8a;
+  --focus: #1b64be;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --hairline: #303030; --axis: #474747; --ring: rgba(255, 255, 255, 0.10);
+    --bar: #338ced; --track: #1f2833; --link: #6aabf1;
+    --meets: #338ced; --na-ink: #7a7a7a; --suggestion: #7a7a7a; --focus: #6aabf1;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+  --hairline: #303030; --axis: #474747; --ring: rgba(255, 255, 255, 0.10);
+  --bar: #338ced; --track: #1f2833; --link: #6aabf1;
+  --meets: #338ced; --na-ink: #7a7a7a; --suggestion: #7a7a7a; --focus: #6aabf1;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--plane); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+a { color: var(--link); }
+a:focus-visible, button:focus-visible, [tabindex]:focus-visible, select:focus-visible, input:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+}
+code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 20px 64px; }
+
+header.top { padding: 28px 0 8px; display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+header.top h1 { margin: 0 0 4px; font-size: 26px; font-weight: 650; letter-spacing: -0.01em; }
+.sub { color: var(--ink-2); margin: 0; }
+.theme-btn {
+  background: var(--surface); color: var(--ink); border: 1px solid var(--ring); border-radius: 8px;
+  padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer;
+}
+nav.tabs { position: sticky; top: 0; z-index: 5; background: var(--plane); border-bottom: 1px solid var(--hairline); margin: 12px 0 20px; }
+nav.tabs a { display: inline-block; padding: 10px 14px 9px; color: var(--ink-2); text-decoration: none; border-bottom: 2px solid transparent; }
+nav.tabs a:hover { color: var(--ink); }
+
+section.card {
+  background: var(--surface); border: 1px solid var(--ring); border-radius: 12px;
+  padding: 20px 22px; margin-bottom: 20px;
+}
+section.card > h2 { margin: 0 0 4px; font-size: 19px; font-weight: 650; }
+.lede { color: var(--ink-2); margin: 0 0 16px; max-width: 78ch; }
+h3 { font-size: 16px; margin: 20px 0 8px; }
+h4, h5, h6 { font-size: 15px; margin: 18px 0 6px; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.tile { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 14px 16px; }
+.tile .label { color: var(--ink-2); font-size: 13px; }
+.tile .value { font-size: 30px; font-weight: 650; line-height: 1.2; margin-top: 2px; }
+.tile .note { color: var(--ink-2); font-size: 13px; }
+
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.filters input, .filters select {
+  font: inherit; font-size: 14px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--ring); border-radius: 8px; padding: 6px 10px;
+}
+.filters input { min-width: 220px; }
+.count { color: var(--ink-2); font-size: 13px; }
+
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--hairline); vertical-align: top; }
+th { color: var(--ink-2); font-weight: 600; font-size: 13px; white-space: nowrap; }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--ink); }
+th .arrow { font-size: 11px; margin-left: 3px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: color-mix(in srgb, var(--bar) 6%, transparent); }
+
+.barcell { display: flex; align-items: center; gap: 10px; min-width: 200px; }
+.bar { flex: 1; height: 10px; background: var(--track); border-radius: 0 4px 4px 0; position: relative; min-width: 120px; }
+.bar > span { position: absolute; inset: 0 auto 0 0; background: var(--bar); border-radius: 0 4px 4px 0; }
+.barval { width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 5px; border-radius: 999px;
+  padding: 1px 9px 1px 7px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+}
+.badge.meets { background: var(--meets); color: var(--meets-ink); }
+.badge.partly { background: var(--partly); color: var(--partly-ink); }
+.badge.fails { background: var(--fails); color: var(--fails-ink); }
+.badge.not_applicable { background: transparent; color: var(--na-ink); border: 1px solid var(--hairline); }
+
+.legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 0 0 12px; font-size: 13px; color: var(--ink-2); align-items: center; }
+
+.grid-table { width: auto; }
+.grid-table th.rulecol { text-align: center; padding: 6px 2px; min-width: 32px; }
+.grid-table th.pagecol, .grid-table td.pagecol { position: sticky; left: 0; background: var(--surface); z-index: 1; white-space: nowrap; }
+.grid-table td.cell { padding: 2px; border-bottom: none; text-align: center; }
+.cellbox {
+  width: 30px; height: 26px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.cellbox.meets { background: var(--meets); color: var(--meets-ink); }
+.cellbox.partly { background: var(--partly); color: var(--partly-ink); }
+.cellbox.fails { background: var(--fails); color: var(--fails-ink); }
+.cellbox.not_applicable { color: var(--na-ink); box-shadow: inset 0 0 0 1px var(--hairline); }
+.rulekey { columns: 2 300px; font-size: 13px; color: var(--ink-2); margin: 14px 0 0; padding-left: 22px; }
+
+.sev { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.sev.error { background: var(--error); } .sev.warning { background: var(--warning); } .sev.suggestion { background: var(--suggestion); }
+.finding { border-top: 1px solid var(--hairline); padding: 12px 0; }
+.finding:first-child { border-top: none; }
+.finding .head { font-weight: 600; }
+.finding .loc { color: var(--ink-2); font-weight: 400; }
+.finding blockquote { margin: 6px 0; padding: 4px 12px; border-left: 3px solid var(--hairline); color: var(--ink-2); }
+.finding .fix { margin-top: 4px; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.chip {
+  font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--ring); background: var(--surface); color: var(--ink);
+}
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+
+.meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 20px; margin: 4px 0 8px; }
+.meta div .k { color: var(--ink-2); font-size: 13px; display: block; }
+.back { display: inline-block; margin-bottom: 14px; }
+.flag { color: var(--fails); font-weight: 600; }
+.evidence { color: var(--ink-2); }
+.muted { color: var(--ink-2); }
+
+#tooltip {
+  position: fixed; z-index: 20; pointer-events: none; max-width: 340px;
+  background: var(--ink); color: var(--surface); border-radius: 8px; padding: 8px 10px;
+  font-size: 13px; line-height: 1.4; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); display: none;
+}
+#tooltip strong { display: block; margin-bottom: 2px; }
+
+footer { color: var(--ink-2); font-size: 13px; margin-top: 28px; }
+@media (max-width: 640px) { .tile .value { font-size: 24px; } .filters input { min-width: 0; flex: 1; } }
+@media (forced-colors: active) { .cellbox, .badge { border: 1px solid CanvasText; } .bar > span { background: CanvasText; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Docs Quality Analyzer report</h1>
+      <p class="sub" id="subtitle"></p>
+    </div>
+    <button class="theme-btn" id="theme-btn" type="button">Dark mode</button>
+  </header>
+
+  <div id="overview-view">
+    <nav class="tabs" aria-label="Sections">
+      <a href="#scores">Page scores</a><a href="#rules">Rules</a><a href="#grid">Page-by-rule grid</a><a href="#page-types">Page types</a><a href="#about">About</a>
+    </nav>
+
+    <div class="tiles" id="tiles"></div>
+
+    <section class="card" id="scores">
+      <h2>AEO score by page</h2>
+      <p class="lede">Each page is rated against every rule in <code>rules/aeo.yaml</code>: meets (1 point), partly (0.5), or doesn't meet (0). The score is points earned over points possible; N/A rules don't count. Select a page for its full report.</p>
+      <div class="filters">
+        <input type="search" id="page-search" placeholder="Filter pages by name" aria-label="Filter pages by name">
+        <select id="type-filter" aria-label="Filter by page type"></select>
+        <span class="count" id="page-count"></span>
+      </div>
+      <div class="table-wrap"><table id="pages-table"></table></div>
+    </section>
+
+    <section class="card" id="rules">
+      <h2>How each rule fared across pages</h2>
+      <p class="lede">The average is the mean points per page for that rule, N/A excluded. Rules real pages miss most are at the top.</p>
+      <div class="table-wrap"><table id="rules-table"></table></div>
+    </section>
+
+    <section class="card" id="grid">
+      <h2>Page-by-rule grid</h2>
+      <p class="lede">Every rating on every page. Hover or focus a cell for the reason; select it to open that page.</p>
+      <div class="legend" id="grid-legend"></div>
+      <div class="table-wrap"><table class="grid-table" id="grid-table"></table></div>
+      <ol class="rulekey" id="rule-key"></ol>
+    </section>
+
+    <section class="card" id="page-types">
+      <h2>Page-type evaluation</h2>
+      <p class="lede">How well the classify step matched hand labels of each page's Diátaxis type, from <code>eval/RESULTS.md</code>. This is a separate run from the AEO scores above, so a page's type here can differ from the type in its page report.</p>
+      <!--__EVAL_HTML__-->
+    </section>
+
+    <section class="card" id="about">
+      <h2>About this report</h2>
+      <p class="lede" id="about-text"></p>
+    </section>
+  </div>
+
+  <div id="page-view" hidden></div>
+
+  <footer id="footer"></footer>
+</div>
+<div id="tooltip" role="tooltip"></div>
+
+<script id="report-data" type="application/json">/*__REPORT_DATA__*/null</script>
+<script>
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("report-data").textContent);
+  var RATING = {
+    meets: { icon: "✓", label: "Meets" },
+    partly: { icon: "½", label: "Partly" },
+    fails: { icon: "✗", label: "Doesn't meet" },
+    not_applicable: { icon: "–", label: "N/A" }
+  };
+  var POINTS = { meets: 1, partly: 0.5, fails: 0 };
+  var rules = DATA.rules;
+  var pages = DATA.pages;
+
+  // ---- small DOM helpers (text only; nothing from the data is parsed as HTML)
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      if (k === "text") node.textContent = attrs[k];
+      else if (k === "class") node.className = attrs[k];
+      else if (k.indexOf("on") === 0) node.addEventListener(k.slice(2), attrs[k]);
+      else node.setAttribute(k, attrs[k]);
+    }
+    (children || []).forEach(function (c) {
+      if (c == null) return;
+      node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+    });
+    return node;
+  }
+  function pct(x) { return x == null ? "n/a" : Math.round(x * 100) + "%"; }
+  function ratingOf(page, ruleId) {
+    if (!page.aeo) return null;
+    for (var i = 0; i < page.aeo.rules.length; i++) if (page.aeo.rules[i].rule_id === ruleId) return page.aeo.rules[i];
+    return null;
+  }
+  function counts(page) {
+    var c = { meets: 0, partly: 0, fails: 0, not_applicable: 0 };
+    if (page.aeo) page.aeo.rules.forEach(function (r) { c[r.rating]++; });
+    return c;
+  }
+  function badge(rating) {
+    var r = RATING[rating] || { icon: "?", label: rating };
+    return el("span", { class: "badge " + rating }, [el("span", { "aria-hidden": "true", text: r.icon }), r.label]);
+  }
+  function bar(value) {
+    var width = value == null ? 0 : Math.max(0, Math.min(1, value)) * 100;
+    return el("div", { class: "barcell" }, [
+      el("div", { class: "bar", "aria-hidden": "true" }, [el("span", { style: "width:" + width + "%" })]),
+      el("span", { class: "barval", text: pct(value) })
+    ]);
+  }
+  function pageLink(page) {
+    return el("a", { href: "#page/" + encodeURIComponent(page.id), text: page.id });
+  }
+
+  // ---- tooltip: hover and keyboard focus show the same content
+  var tip = document.getElementById("tooltip");
+  function showTip(evt, title, lines) {
+    tip.textContent = "";
+    tip.appendChild(el("strong", { text: title }));
+    lines.forEach(function (l) { if (l) tip.appendChild(el("div", { text: l })); });
+    tip.style.display = "block";
+    var r = evt.type === "focus" ? evt.target.getBoundingClientRect() : null;
+    var x = r ? r.right + 8 : evt.clientX + 14, y = r ? r.top : evt.clientY + 14;
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    if (x + w > window.innerWidth - 8) x = (r ? r.left : evt.clientX) - w - 12;
+    if (y + h > window.innerHeight - 8) y = window.innerHeight - h - 8;
+    tip.style.left = Math.max(8, x) + "px"; tip.style.top = Math.max(8, y) + "px";
+  }
+  function hideTip() { tip.style.display = "none"; }
+  function withTip(node, title, lines) {
+    function on(e) { showTip(e, title, lines()); }
+    node.addEventListener("mousemove", on); node.addEventListener("focus", on);
+    node.addEventListener("mouseleave", hideTip); node.addEventListener("blur", hideTip);
+    return node;
+  }
+
+  // ---- header, tiles, about
+  var scored = pages.filter(function (p) { return p.aeo && p.aeo.score != null; });
+  var avg = scored.length ? scored.reduce(function (s, p) { return s + p.aeo.score; }, 0) / scored.length : null;
+  var findings = pages.reduce(function (s, p) { return s + p.findings.length; }, 0);
+  var sub = document.getElementById("subtitle");
+  sub.appendChild(document.createTextNode(pages.length + " pages · " + DATA.models.join(", ") + " · generated " + DATA.generated));
+  if (DATA.repo_url) {
+    sub.appendChild(document.createTextNode(" · "));
+    sub.appendChild(el("a", { href: DATA.repo_url, text: "source on GitHub" }));
+  }
+  var best = scored.slice().sort(function (a, b) { return b.aeo.score - a.aeo.score; })[0];
+  var worst = scored.slice().sort(function (a, b) { return a.aeo.score - b.aeo.score; })[0];
+  [
+    ["Average AEO score", pct(avg), scored.length + " of " + pages.length + " pages scored"],
+    ["Highest", best ? pct(best.aeo.score) : "n/a", best ? best.id : ""],
+    ["Lowest", worst ? pct(worst.aeo.score) : "n/a", worst ? worst.id : ""],
+    ["Findings", String(findings), "style and Diátaxis issues, all pages"],
+    ["Run cost", "$" + DATA.total_cost_usd.toFixed(2), "all three steps, all pages"]
+  ].forEach(function (t) {
+    document.getElementById("tiles").appendChild(el("div", { class: "tile" }, [
+      el("div", { class: "label", text: t[0] }), el("div", { class: "value", text: t[1] }), el("div", { class: "note", text: t[2] })
+    ]));
+  });
+  var about = document.getElementById("about-text");
+  about.appendChild(document.createTextNode(
+    "Each page went through four steps: code-only checks (headings, code blocks, long sentences, link text), a Diátaxis page-type classification, a check against that type's rules and a style guide, and the AEO score. " +
+    "AEO ratings for judgment-based rules are Claude's reading of the rule descriptions in rules/aeo.yaml, each backed by a quote from the page that the tool verifies is really there; three rules are measured by code, and one can't be judged from Markdown. " +
+    "Findings and ratings come from a language model and are meant to be reviewed, not taken as final. "));
+  if (DATA.repo_url) about.appendChild(el("a", { href: DATA.repo_url, text: "Code, rules, and method on GitHub." }));
+  document.getElementById("footer").textContent =
+    "Built by docs-quality-analyzer site. This file is self-contained: save it and open it offline.";
+
+  // ---- pages table: sortable, filterable
+  var typeFilter = document.getElementById("type-filter");
+  var types = Array.from(new Set(pages.map(function (p) { return p.page_type || "unknown"; }))).sort();
+  typeFilter.appendChild(el("option", { value: "", text: "All page types" }));
+  types.forEach(function (t) { typeFilter.appendChild(el("option", { value: t, text: t })); });
+  var sortKey = "score", sortDir = -1;
+  var columns = [
+    { key: "id", label: "Page", get: function (p) { return p.id; } },
+    { key: "type", label: "Type (model)", get: function (p) { return p.page_type || "unknown"; } },
+    { key: "score", label: "AEO score", get: function (p) { return p.aeo && p.aeo.score != null ? p.aeo.score : -1; } },
+    { key: "meets", label: "Meets", num: true, get: function (p) { return counts(p).meets; } },
+    { key: "partly", label: "Partly", num: true, get: function (p) { return counts(p).partly; } },
+    { key: "fails", label: "Doesn't meet", num: true, get: function (p) { return counts(p).fails; } },
+    { key: "findings", label: "Findings", num: true, get: function (p) { return p.findings.length; } }
+  ];
+  function renderPages() {
+    var q = document.getElementById("page-search").value.trim().toLowerCase();
+    var t = typeFilter.value;
+    var col = columns.filter(function (c) { return c.key === sortKey; })[0];
+    var rows = pages.filter(function (p) {
+      return (!q || p.id.toLowerCase().indexOf(q) >= 0) && (!t || (p.page_type || "unknown") === t);
+    }).sort(function (a, b) {
+      var x = col.get(a), y = col.get(b);
+      return (x < y ? -1 : x > y ? 1 : 0) * sortDir;
+    });
+    var table = document.getElementById("pages-table");
+    table.textContent = "";
+    var head = el("tr");
+    columns.forEach(function (c) {
+      var active = c.key === sortKey;
+      var th = el("th", {
+        class: "sortable" + (c.num ? " num" : ""), tabindex: "0", scope: "col",
+        "aria-sort": active ? (sortDir > 0 ? "ascending" : "descending") : "none"
+      }, [c.label, active ? el("span", { class: "arrow", "aria-hidden": "true", text: sortDir > 0 ? "▲" : "▼" }) : null]);
+      function sortBy() {
+        if (sortKey === c.key) sortDir = -sortDir; else { sortKey = c.key; sortDir = (c.key === "id" || c.key === "type") ? 1 : -1; }
+        renderPages();
+      }
+      th.addEventListener("click", sortBy);
+      th.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sortBy(); } });
+      head.appendChild(th);
+    });
+    table.appendChild(el("thead", null, [head]));
+    var body = el("tbody");
+    rows.forEach(function (p) {
+      var c = counts(p);
+      var tr = el("tr", { class: "clickable", onclick: function (e) { if (e.target.tagName !== "A") location.hash = "page/" + encodeURIComponent(p.id); } }, [
+        el("td", null, [pageLink(p)]),
+        el("td", { text: p.page_type || "unknown" }),
+        el("td", null, [withTip(bar(p.aeo ? p.aeo.score : null), p.id, function () {
+          return p.aeo ? [
+            "AEO score " + pct(p.aeo.score) + " (" + p.aeo.points_earned + " of " + p.aeo.points_possible + " points)",
+            c.meets + " meet · " + c.partly + " partly · " + c.fails + " don't meet · " + c.not_applicable + " N/A"
+          ] : ["No AEO score"];
+        })]),
+        el("td", { class: "num", text: String(c.meets) }),
+        el("td", { class: "num", text: String(c.partly) }),
+        el("td", { class: "num", text: String(c.fails) }),
+        el("td", { class: "num", text: String(p.findings.length) })
+      ]);
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+    document.getElementById("page-count").textContent = rows.length + " of " + pages.length + " pages";
+  }
+  document.getElementById("page-search").addEventListener("input", renderPages);
+  typeFilter.addEventListener("change", renderPages);
+  renderPages();
+
+  // ---- rules table
+  (function renderRules() {
+    var rows = rules.map(function (rule) {
+      var c = { meets: 0, partly: 0, fails: 0, not_applicable: 0 }, pts = [];
+      pages.forEach(function (p) {
+        var r = ratingOf(p, rule.id);
+        if (!r) return;
+        c[r.rating]++;
+        if (r.rating in POINTS) pts.push(POINTS[r.rating]);
+      });
+      return { rule: rule, c: c, avg: pts.length ? pts.reduce(function (s, x) { return s + x; }, 0) / pts.length : null };
+    }).sort(function (a, b) { return (a.avg == null ? 2 : a.avg) - (b.avg == null ? 2 : b.avg); });
+    var table = document.getElementById("rules-table");
+    table.appendChild(el("thead", null, [el("tr", null, [
+      el("th", { text: "Rule" }), el("th", { text: "Judged by" }), el("th", { text: "Average" }),
+      el("th", { class: "num", text: "Meets" }), el("th", { class: "num", text: "Partly" }),
+      el("th", { class: "num", text: "Doesn't meet" }), el("th", { class: "num", text: "N/A" })
+    ])]));
+    var body = el("tbody");
+    rows.forEach(function (row) {
+      body.appendChild(el("tr", null, [
+        withTip(el("td", { tabindex: "0", text: row.rule.title }), row.rule.title, function () { return [row.rule.guideline]; }),
+        el("td", { class: "muted", text: row.rule.judged_by.replace("_", " ") }),
+        el("td", null, [row.avg == null ? el("span", { class: "muted", text: "n/a" }) : bar(row.avg)]),
+        el("td", { class: "num", text: String(row.c.meets) }),
+        el("td", { class: "num", text: String(row.c.partly) }),
+        el("td", { class: "num", text: String(row.c.fails) }),
+        el("td", { class: "num", text: String(row.c.not_applicable) })
+      ]));
+    });
+    table.appendChild(body);
+  })();
+
+  // ---- page-by-rule grid
+  (function renderGrid() {
+    var legend = document.getElementById("grid-legend");
+    ["meets", "partly", "fails", "not_applicable"].forEach(function (k) { legend.appendChild(badge(k)); });
+    var table = document.getElementById("grid-table");
+    var head = el("tr", null, [el("th", { class: "pagecol", text: "Page" })]);
+    rules.forEach(function (rule, i) {
+      head.appendChild(withTip(el("th", { class: "rulecol", tabindex: "0", scope: "col", "aria-label": rule.title, text: String(i + 1) }),
+        (i + 1) + ". " + rule.title, function () { return ["Judged by " + rule.judged_by.replace("_", " ")]; }));
+    });
+    table.appendChild(el("thead", null, [head]));
+    var body = el("tbody");
+    pages.slice().sort(function (a, b) { return a.id < b.id ? -1 : 1; }).forEach(function (p) {
+      var tr = el("tr", null, [el("td", { class: "pagecol" }, [pageLink(p)])]);
+      rules.forEach(function (rule) {
+        var r = ratingOf(p, rule.id);
+        var rating = r ? r.rating : null;
+        var info = rating ? RATING[rating] : { icon: "", label: "Not rated" };
+        var box = el("span", {
+          class: "cellbox " + (rating || ""), tabindex: "0", role: "link",
+          "aria-label": p.id + ", " + rule.title + ": " + info.label,
+          onclick: function () { location.hash = "page/" + encodeURIComponent(p.id); },
+          onkeydown: function (e) { if (e.key === "Enter") location.hash = "page/" + encodeURIComponent(p.id); }
+        }, [info.icon]);
+        withTip(box, rule.title + ": " + info.label, function () {
+          return r ? [p.id, r.explanation, r.evidence ? "Evidence: “" + r.evidence + "”" : ""] : [p.id];
+        });
+        tr.appendChild(el("td", { class: "cell" }, [box]));
+      });
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+    var key = document.getElementById("rule-key");
+    rules.forEach(function (rule) { key.appendChild(el("li", { text: rule.title + " (" + rule.judged_by.replace("_", " ") + ")" })); });
+  })();
+
+  // ---- one page's report
+  function renderPage(page) {
+    var view = document.getElementById("page-view");
+    view.textContent = "";
+    view.appendChild(el("a", { class: "back", href: "#scores", text: "← All pages" }));
+    var c = counts(page);
+    var summary = el("section", { class: "card" }, [el("h2", { text: page.id }), el("p", { class: "lede" }, [el("code", { text: page.path })])]);
+    var label = page.human_label;
+    var typeText = (page.page_type || "could not be determined") +
+      (page.confidence != null ? " (confidence " + pct(page.confidence) + ")" : "");
+    var meta = el("div", { class: "meta" }, [
+      el("div", null, [el("span", { class: "k", text: "AEO score" }), el("strong", { text: page.aeo ? pct(page.aeo.score) : "not scored" }),
+        page.aeo && page.aeo.score != null ? " · " + page.aeo.points_earned + " of " + page.aeo.points_possible + " points" : ""]),
+      el("div", null, [el("span", { class: "k", text: "Page type (model)" }), typeText]),
+      el("div", null, [el("span", { class: "k", text: "Page type (human label)" }),
+        label ? label.type + (label.mixed ? ", mixed" : "") : "not labeled"]),
+      el("div", null, [el("span", { class: "k", text: "Mixed type (model)" }),
+        page.is_mixed_type ? "yes" : page.is_mixed_type === false ? "no" : "unknown"]),
+      el("div", null, [el("span", { class: "k", text: "Words" }), String(page.word_count)]),
+      el("div", null, [el("span", { class: "k", text: "Cost" }), "$" + page.cost_usd.toFixed(4) + " (" + page.model + ")"])
+    ]);
+    summary.appendChild(meta);
+    if (page.is_mixed_type && page.mixed_type_sections.length) {
+      summary.appendChild(el("h3", { text: "Sections that read as a different type" }));
+      summary.appendChild(el("ul", null, page.mixed_type_sections.map(function (s) {
+        return el("li", null, ["“" + s.heading + "” reads as " + s.belongs_to_type]);
+      })));
+    }
+    view.appendChild(summary);
+
+    if (page.aeo) {
+      var aeoCard = el("section", { class: "card" }, [
+        el("h2", { text: "AEO ratings" }),
+        el("p", { class: "lede", text: c.meets + " meet, " + c.partly + " partly, " + c.fails + " don't meet, " + c.not_applicable + " N/A." +
+          (page.aeo.claude_error ? " Claude's ratings failed: " + page.aeo.claude_error : "") })
+      ]);
+      var t = el("table", null, [el("thead", null, [el("tr", null, [
+        el("th", { text: "Rule" }), el("th", { text: "Rating" }), el("th", { text: "Judged by" }), el("th", { text: "Why" })
+      ])])]);
+      var tb = el("tbody");
+      page.aeo.rules.forEach(function (r) {
+        var why = el("td", null, [r.explanation]);
+        if (r.evidence) {
+          why.appendChild(el("div", { class: "evidence" }, ["Evidence: “" + r.evidence + "”"]));
+          if (r.evidence_found_on_page === false) why.appendChild(el("div", { class: "flag", text: "This quote was not found on the page." }));
+        }
+        tb.appendChild(el("tr", null, [el("td", { text: r.title }), el("td", null, [badge(r.rating)]),
+          el("td", { class: "muted", text: r.judged_by.replace("_", " ") }), why]));
+      });
+      t.appendChild(tb);
+      aeoCard.appendChild(el("div", { class: "table-wrap" }, [t]));
+      view.appendChild(aeoCard);
+    }
+
+    var sevs = ["error", "warning", "suggestion"];
+    var active = { error: true, warning: true, suggestion: true };
+    var fCard = el("section", { class: "card" }, [el("h2", { text: "Findings (" + page.findings.length + ")" }),
+      el("p", { class: "lede", text: "From the code-only checks and the Diátaxis and style check. Use the buttons to show or hide each severity." })]);
+    var chips = el("div", { class: "chips" });
+    var list = el("div");
+    function renderFindings() {
+      list.textContent = "";
+      var shown = page.findings.filter(function (f) { return active[f.severity]; });
+      if (!shown.length) list.appendChild(el("p", { class: "muted", text: "No findings to show." }));
+      shown.forEach(function (f) {
+        list.appendChild(el("div", { class: "finding" }, [
+          el("div", { class: "head" }, [el("span", { class: "sev " + f.severity, "aria-hidden": "true" }), f.severity + " · " + f.rule_id + " ",
+            el("span", { class: "loc", text: "— " + f.location })]),
+          f.excerpt ? el("blockquote", { text: f.excerpt }) : null,
+          el("div", { text: f.explanation }),
+          el("div", { class: "fix" }, [el("strong", { text: "Suggested fix: " }), f.suggested_fix])
+        ]));
+      });
+    }
+    sevs.forEach(function (s) {
+      var n = page.findings.filter(function (f) { return f.severity === s; }).length;
+      var b = el("button", { class: "chip", type: "button", "aria-pressed": "true" }, [el("span", { class: "sev " + s, "aria-hidden": "true" }), s + " (" + n + ")"]);
+      b.addEventListener("click", function () { active[s] = !active[s]; b.setAttribute("aria-pressed", String(active[s])); renderFindings(); });
+      chips.appendChild(b);
+    });
+    fCard.appendChild(chips); fCard.appendChild(list); renderFindings();
+    view.appendChild(fCard);
+  }
+
+  // ---- routing: #page/<id> shows one page; anything else shows the overview
+  function route() {
+    hideTip();
+    var m = location.hash.match(/^#page\/(.+)$/);
+    var page = m && pages.filter(function (p) { return p.id === decodeURIComponent(m[1]); })[0];
+    document.getElementById("overview-view").hidden = !!page;
+    document.getElementById("page-view").hidden = !page;
+    if (page) { renderPage(page); window.scrollTo(0, 0); document.title = page.id + " — Docs Quality Analyzer report"; }
+    else { document.title = "Docs Quality Analyzer report"; }
+  }
+  window.addEventListener("hashchange", route);
+  route();
+
+  // ---- theme toggle: overrides the OS setting both ways
+  var btn = document.getElementById("theme-btn");
+  function isDark() {
+    var t = document.documentElement.getAttribute("data-theme");
+    return t ? t === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  function syncBtn() { btn.textContent = isDark() ? "Light mode" : "Dark mode"; }
+  btn.addEventListener("click", function () { document.documentElement.setAttribute("data-theme", isDark() ? "light" : "dark"); syncBtn(); });
+  syncBtn();
+})();
+</script>
+</body>
+</html>

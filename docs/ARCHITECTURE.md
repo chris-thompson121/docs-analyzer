@@ -62,6 +62,12 @@ One section per module: what it's for, and the design decision in it that isn't 
 
 **Key decision:** The score is built from per-rule ratings on a three-level scale, not asked of Claude as a number. A model-generated "73%" can't be checked and moves between runs; a rating with a quoted reason can be checked, and the score derived from those ratings is reproducible arithmetic. The Claude schema (`schemas.build_aeo_schema`) is generated from the rules file with one *required* property per rule, so the API guarantees every rule gets rated, and each rating lists evidence and explanation before the rating itself, so Claude quotes before it decides.
 
+## `site.py` and `templates/report.html`
+
+**Role:** `docs-quality-analyzer site` -- turns a directory of per-page JSON reports, plus `rules/aeo.yaml`, `eval/labels.csv`, and `eval/RESULTS.md`, into one self-contained HTML file: styles, script, and data inline, no network requests. It opens the same from disk, as a download, or on GitHub Pages (published from `docs/`).
+
+**Key decision:** One file rather than a site of linked pages, so it can be emailed, downloaded, or attached and still work. Report text (Claude output and quotes from third-party pages) is embedded as JSON and only ever inserted with `textContent`, never as HTML; the embedded JSON escapes `</` so no string can close the script element early. Colors follow the data-viz method: ratings use blue / amber / red rather than green / amber / red, because green vs red fails a deuteranopia separation check, and every rating also carries an icon and label.
+
 ## `pipeline.py`
 
 **Role:** `process_page()` -- runs Steps 0 to 3 for one page and builds its report. `discover_markdown_files()` finds `.md` files under a directory.

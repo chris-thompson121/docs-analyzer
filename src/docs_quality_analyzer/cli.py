@@ -33,6 +33,7 @@ from docs_quality_analyzer.evaluation import (
 )
 from docs_quality_analyzer.pipeline import discover_markdown_files, process_page
 from docs_quality_analyzer.report import PageReport, render_markdown, to_json_dict
+from docs_quality_analyzer.site import build_site
 
 __all__ = ["main", "build_parser", "confirm_batch_run"]
 
@@ -176,6 +177,22 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_site(args: argparse.Namespace) -> int:
+    try:
+        count = build_site(
+            Path(args.report_dir),
+            Path(args.out),
+            labels_path=Path(args.labels) if args.labels else None,
+            eval_path=Path(args.eval) if args.eval else None,
+            repo_url=args.repo_url,
+        )
+    except ValueError as exc:
+        print(exc)
+        return 1
+    print(f"Wrote {args.out} ({count} pages)")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="docs-quality-analyzer")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -212,6 +229,16 @@ def build_parser() -> argparse.ArgumentParser:
     eval_parser.add_argument("--out", default="eval/RESULTS.md")
     eval_parser.add_argument("--yes", action="store_true", help="Skip the cost confirmation prompt.")
     eval_parser.set_defaults(func=cmd_eval)
+
+    site_parser = subparsers.add_parser(
+        "site", help="Build one self-contained HTML report from a directory of JSON reports. No API calls."
+    )
+    site_parser.add_argument("report_dir", help="Directory of per-page JSON reports (from check/batch --out).")
+    site_parser.add_argument("--out", default="docs/index.html")
+    site_parser.add_argument("--labels", default="eval/labels.csv", help="Hand labels to show beside each page's type.")
+    site_parser.add_argument("--eval", default="eval/RESULTS.md", help="Page-type eval results to include.")
+    site_parser.add_argument("--repo-url", default=None, help="Link to the source repository, shown in the report.")
+    site_parser.set_defaults(func=cmd_site)
 
     return parser
 
