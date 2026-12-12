@@ -58,6 +58,17 @@ def compute_actual_cost(usage: TokenUsage, pricing: ModelPricing) -> float:
     return input_cost + cache_write_cost + cache_read_cost + output_cost
 
 
+def compute_requests_cost(request_usages: list[TokenUsage], pricing: ModelPricing) -> float:
+    """Cost in USD for several API requests, priced one request at a time.
+
+    Usage can be summed for reporting, but not for pricing: Haiku 5.5's
+    long-context rate depends on each request's own input size. Pricing a
+    page's three calls (or a call and its retry) as one summed request
+    would push pages over the threshold that no single request crossed.
+    """
+    return sum(compute_actual_cost(usage, pricing) for usage in request_usages)
+
+
 def estimate_request_cost(
     input_tokens: int, assumed_output_tokens: int, pricing: ModelPricing
 ) -> float:

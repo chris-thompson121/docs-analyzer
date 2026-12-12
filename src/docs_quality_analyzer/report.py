@@ -15,7 +15,7 @@ from typing import Optional
 from docs_quality_analyzer.aeo import AEOResult, build_aeo_result
 from docs_quality_analyzer.checks_deterministic import DeterministicResult
 from docs_quality_analyzer.config import ModelPricing
-from docs_quality_analyzer.cost import compute_actual_cost
+from docs_quality_analyzer.cost import compute_requests_cost
 from docs_quality_analyzer.llm_client import LLMCallResult
 from docs_quality_analyzer.models import AEORatingLevel, AEORuleRating, Finding, MixedTypeSection, PageType
 from docs_quality_analyzer.usage import TokenUsage
@@ -77,7 +77,7 @@ def build_page_report(
         is_mixed_type=classify_result.is_mixed_type if classify_result else None,
         mixed_type_sections=classify_result.mixed_type_sections if classify_result else [],
         usage=usage,
-        cost_usd=compute_actual_cost(usage, pricing),
+        cost_usd=compute_requests_cost([u for c in calls for u in c.usages_to_price], pricing),
         latency_seconds=latency,
         classify_validation_failed=classify.validation_failed,
         check_validation_failed=check.validation_failed if check else False,

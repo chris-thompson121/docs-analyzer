@@ -126,6 +126,8 @@ def test_classify_page_sums_usage_across_the_retry():
 
     assert result.usage.input_tokens == 105
     assert result.usage.output_tokens == 30
+    # Kept per request too, so each request is priced on its own size.
+    assert [u.input_tokens for u in result.request_usages] == [100, 5]
 
 
 def test_classify_page_reports_cache_applied_from_usage():

@@ -40,3 +40,6 @@ Questions an interviewer might reasonably ask about this code, and where the ans
 
 13. **A run failed with no clear error. What was it, and what did you change?**
     `src/docs_quality_analyzer/llm_client.py` (the `*_MAX_TOKENS` comment: thinking tokens count toward `max_tokens`), `src/docs_quality_analyzer/estimate.py` (output-token assumptions).
+
+14. **Your cost report once doubled the real bill. How?**
+    `src/docs_quality_analyzer/cost.py` (`compute_requests_cost` docstring: Haiku 5.5's long-context rate is decided per request, not on a page's summed usage), `src/docs_quality_analyzer/llm_client.py` (`LLMCallResult.request_usages`), `tests/test_cost.py`.

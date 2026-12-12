@@ -265,3 +265,26 @@ def test_report_explains_why_claude_ratings_failed(tmp_path: Path):
     assert report.aeo.score is None
     assert "max_tokens" in to_json_dict(report)["aeo"]["claude_error"]
     assert "max_tokens" in render_markdown(report)
+
+
+def test_evidence_matching_sees_link_text_and_checks_multi_part_quotes_separately():
+    from docs_quality_analyzer.aeo import evidence_is_on_page
+
+    page = "# Setup\n\nGroups alerts into [Davis events](https://x.example/a), into a problem.\n\n## Install\n## Verify\n"
+    assert evidence_is_on_page("Groups alerts into Davis events, into a problem", page)
+    assert evidence_is_on_page("## Install / ## Verify", page)
+    assert not evidence_is_on_page("## Install / ## Uninstall", page)
+
+
+def test_a_stray_bracket_does_not_swallow_later_lines():
+    from docs_quality_analyzer.aeo import evidence_is_on_page
+
+    page = "Press [Esc to exit.\n\n| Error | Fix |\n|---|---|\n| `E1` | [Run the updater](#fix) |\n"
+    assert evidence_is_on_page("Run the updater", page)
+
+
+def test_a_stray_angle_bracket_does_not_swallow_later_lines():
+    from docs_quality_analyzer.aeo import evidence_is_on_page
+
+    page = "Use a value < 5.\n\nRun the updater from your shell.\n\nThen press > to continue.\n"
+    assert evidence_is_on_page("Run the updater from your shell", page)

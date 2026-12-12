@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import json
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 from pydantic import BaseModel, ValidationError
@@ -68,6 +68,14 @@ class LLMCallResult:
     latency_seconds: float
     validation_failed: bool
     error: Optional[str] = None
+    # One entry per API request (two when the call was retried). Cost must
+    # be computed per request -- see cost.compute_requests_cost.
+    request_usages: list[TokenUsage] = field(default_factory=list)
+
+    @property
+    def usages_to_price(self) -> list[TokenUsage]:
+        """Per-request usage when known; the total otherwise (a result built without the client)."""
+        return self.request_usages or [self.usage]
 
 
 def _response_text(response: Any) -> str:
@@ -117,7 +125,7 @@ def _call_structured(
 
     start = time.monotonic()
     response = send()
-    usage = TokenUsage.from_api_usage(response.usage)
+    request_usages = [TokenUsage.from_api_usage(response.usage)]
     text = _response_text(response)
 
     no_retry = _NO_RETRY_STOP_REASONS.get(getattr(response, "stop_reason", None))
@@ -137,17 +145,18 @@ def _call_structured(
                 }
             )
             retry = send()
-            usage = usage + TokenUsage.from_api_usage(retry.usage)
+            request_usages.append(TokenUsage.from_api_usage(retry.usage))
             no_retry = _NO_RETRY_STOP_REASONS.get(getattr(retry, "stop_reason", None))
             parsed, error = (None, no_retry) if no_retry else validate(_response_text(retry))
 
     return LLMCallResult(
         model=model,
         parsed=parsed,
-        usage=usage,
+        usage=sum(request_usages, TokenUsage()),
         latency_seconds=time.monotonic() - start,
         validation_failed=error is not None,
         error=error,
+        request_usages=request_usages,
     )
 
 

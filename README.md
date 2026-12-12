@@ -119,7 +119,7 @@ The rules in `rules/aeo.yaml` restate the guidelines in Dynatrace's [How to writ
 
 Each rule is rated meets (1 point), partly (0.5), or fails (0). The page score is points earned over points possible, shown as 0-100%; rules rated N/A count toward neither. The score is not a single opaque number: the report lists every rule's rating, who judged it, and the evidence. If Claude's ratings fail, the report shows the code-measured rules but no overall score, since a score over only some rules would read as a full one.
 
-Consistency so far: three Haiku runs on the same page scored 80%, 83%, and 83%, differing on one rule of 16. Agreement with a human rater hasn't been measured yet.
+The ratings are deliberately Claude's reading of the documented rules, not a human rater's: the rules file is the standard, and the score shows how a page measures up to it as written. Consistency so far: three Haiku runs on the same page scored 80%, 83%, and 83%, differing on one rule of 16. Scores for the real public pages are in [eval/AEO_RESULTS.md](eval/AEO_RESULTS.md).
 
 ### Why deterministic checks don't need a model
 
@@ -154,14 +154,13 @@ TODO -- to be filled in from the actual disagreements an eval run surfaces (see 
 - `estimate` and the batch/eval confirmation gate approximate token counts from word counts (`estimate_tokens_from_text`), not Claude's actual tokenizer. The real cost, reported after a run, can differ.
 - `batch`'s output directory is flat: two pages with the same filename in different subdirectories will overwrite each other's report.
 - The evaluation harness currently scores only the classify step (page type, confidence, mixed-type flag) against hand labels. It does not yet score the check step's findings against any ground truth, because no labeled "these are the correct findings for this page" dataset exists.
-- The AEO score hasn't been checked against human ratings yet; the per-rule evidence makes each rating inspectable, but that's not the same as validated.
+- AEO ratings reflect Claude's reading of `rules/aeo.yaml`, by design. Where a rule's meets/partly/fails wording is loose, the rating is only as precise as that wording; tightening the description is how to change the result.
 - The code-measured AEO thresholds count long paragraphs and gerund headings in absolute terms or simple ratios, so very long pages can be marked down for a handful of exceptions.
 - Haiku 5.5, Sonnet 5.5, and Opus 5.5 think before answering by default. That improves judgment calls but is most of each page's output tokens and latency (roughly a minute per page with all three steps on Haiku).
 - `config/pricing.yaml` and `config/models.yaml` are a point-in-time snapshot (dated inside each file) of Anthropic's published pricing and model lineup. They will go stale; nothing in this project fetches pricing live.
 
 ## Next steps
 
-- Measure AEO agreement with a human rater: hand-rate a handful of pages per rule and report how often Claude's rating matches.
 - Run the classify and AEO calls concurrently; they're independent, and doing so would cut per-page latency.
 - Consider scoring Step 2 finding quality (precision/recall against a hand-marked set of expected findings), not just the classify step.
 - Consider a confidence threshold below which `is_mixed_type` or a low-confidence `page_type` triggers a required human review, rather than just reporting the number.

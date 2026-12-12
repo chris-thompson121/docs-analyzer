@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from docs_quality_analyzer.config import ModelPricing
-from docs_quality_analyzer.cost import compute_actual_cost, estimate_request_cost, estimate_tokens_from_text
+from docs_quality_analyzer.cost import compute_requests_cost, estimate_request_cost, estimate_tokens_from_text
 from docs_quality_analyzer.estimate import ASSUMED_CLASSIFY_OUTPUT_TOKENS, _CLASSIFY_SYSTEM_TOKENS
 from docs_quality_analyzer.llm_client import classify_page
 from docs_quality_analyzer.models import PageType
@@ -101,7 +101,7 @@ def evaluate_model(
                 cache_read_input_tokens=call.usage.cache_read_input_tokens,
                 latency_seconds=call.latency_seconds,
                 validation_failed=call.validation_failed,
-                cost_usd=compute_actual_cost(call.usage, pricing),
+                cost_usd=compute_requests_cost(call.usages_to_price, pricing),
             )
         )
     return results

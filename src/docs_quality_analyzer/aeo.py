@@ -194,20 +194,35 @@ def measure_code_rules(text: str, aeo_rules: list[dict], word_count: int) -> dic
 
 
 def _normalize_for_match(text: str) -> str:
-    text = re.sub(r"[*_`]", "", text)  # Markdown emphasis and code marks
+    """Reduce Markdown to the words a reader sees, for comparing quotes with the page."""
+    text = re.sub(r"!?\[([^\]\n]*)\]\([^)\n]*\)", r" \1 ", text)  # [text](url) and images -> text, one line at most
+    text = re.sub(r"<[^>\n]+>", " ", text)  # HTML tags, one line at most
+    # Heading, list, and blockquote markers, wherever they appear: a quote may
+    # run several lines together, so its markers end up mid-line.
+    text = re.sub(r"(^|\s)(#{1,6}|[-*+]|\d+[.)]|>)(?=\s)", " ", text)
+    text = re.sub(r"[*_`|\[\]]|!(?=\[)", " ", text)  # emphasis, code, table pipes, stray link brackets
     text = re.sub(r"[\u2018\u2019]", "'", re.sub(r"[\u201c\u201d]", '"', text))
+    text = re.sub(r"[\u2013\u2014]", "-", text)
+    text = re.sub(r"\s+([,.;:!?)])", r"\1", text)  # removing markup can leave "word ," behind
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
+# Claude sometimes cites several headings or list items in one quote,
+# joined with " / " -- each part is checked on its own.
+_QUOTE_PART_SEPARATOR = re.compile(r"\s+/\s+")
+
+
 def evidence_is_on_page(evidence: str, page_text: str) -> bool:
-    """Whether a quote appears on the page, ignoring whitespace, case, and Markdown marks.
+    """Whether a quote appears on the page, ignoring whitespace, case, and Markdown markup.
 
     The prompt asks for an exact quote. Checking it is cheap, and a quote
     that isn't on the page is the clearest sign a rating wasn't grounded
-    in the text.
+    in the text. A quote that stitches together several items with " / "
+    passes if every item is on the page.
     """
-    quote = _normalize_for_match(evidence.rstrip("\u2026"))
-    return not quote or quote in _normalize_for_match(page_text)
+    page = _normalize_for_match(page_text)
+    parts = _QUOTE_PART_SEPARATOR.split(evidence.strip().rstrip("\u2026"))
+    return all(_normalize_for_match(part) in page for part in parts if _normalize_for_match(part))
 
 
 def build_aeo_result(
